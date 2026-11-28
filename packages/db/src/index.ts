@@ -9,9 +9,19 @@ export {
   countPublishedCards,
   findPublishedCardById,
   findPublishedCardNames,
+  findPublishedCardsByIds,
   findPublishedCardsForList,
+  findPublishedCardSummaries,
   type PublishedCardDetailRow,
   type PublishedCardRow,
+  type PublishedCardSummaryRow,
 } from "./catalogue.js";
+export {
+  addToShortlist,
+  findShortlist,
+  findShortlistCardIds,
+  removeFromShortlist,
+  type ShortlistRow,
+} from "./shortlist.js";
 
 export * from "@prisma/client";
