@@ -230,3 +230,70 @@ export async function saveCard(
 function sourceTypeOf(url: string): "html" | "pdf" {
   return new URL(url).pathname.toLowerCase().endsWith(".pdf") ? "pdf" : "html";
 }
+
+export type CardStatusChange = "publish" | "archive" | "restore";
+export type CardStatusResult =
+  { ok: true } | { ok: false; error: "notFound" | "notOfficialSource" };
+
+/**
+ * Publish, archive or restore one card (SFT-46).
+ * - publish: draft or archived → published, and stamps the verification date. Refused unless
+ *   the card's source link is on one of the bank's registered official sites.
+ * - archive: published → archived. Archived cards vanish from every public view and search,
+ *   because every public query reads `status = published` only.
+ * - restore: archived → draft. It stays hidden until an administrator publishes it again.
+ */
+export async function changeCardStatus(
+  cardId: string,
+  change: CardStatusChange,
+): Promise<CardStatusResult> {
+  const card = await prisma.card.findUnique({
+    where: { id: cardId },
+    select: {
+      status: true,
+      source: { select: { url: true } },
+      bank: { select: { entryUrls: { select: { url: true } } } },
+    },
+  });
+  if (!card) return { ok: false, error: "notFound" };
+  const now = new Date();
+
+  if (change === "publish") {
+    const official = isOfficialSourceUrl(
+      card.source.url,
+      card.bank.entryUrls.map((e) => e.url),
+    );
+    if (!official) return { ok: false, error: "notOfficialSource" };
+    try {
+      await prisma.card.update({
+        where: { id: cardId },
+        data: { status: "published", publishedAt: now, verifiedAt: now, archivedAt: null },
+      });
+    } catch (error) {
+      if (String(error).includes("published_card_provenance"))
+        return { ok: false, error: "notOfficialSource" };
+      throw error;
+    }
+    return { ok: true };
+  }
+  if (change === "archive") {
+    await prisma.card.update({
+      where: { id: cardId },
+      data: { status: "archived", archivedAt: now },
+    });
+    return { ok: true };
+  }
+  await prisma.card.update({
+    where: { id: cardId },
+    data: { status: "draft", archivedAt: null },
+  });
+  return { ok: true };
+}
+
+/** Which status changes the admin list offers for a card in each status. */
+export function statusChangesFor(status: string): CardStatusChange[] {
+  if (status === "draft") return ["publish"];
+  if (status === "published") return ["archive"];
+  if (status === "archived") return ["restore", "publish"];
+  return [];
+}

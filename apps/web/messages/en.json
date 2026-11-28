@@ -357,7 +357,22 @@
           "notOfficialSource": "This card can't be published: the source link must be on one of the bank's registered official sites.",
           "duplicateCard": "This bank already has a card with this source link."
         }
-      }
+      },
+      "actions": {
+        "publish": "Publish",
+        "archive": "Archive",
+        "restore": "Restore as draft"
+      },
+      "changed": {
+        "publish": "Card published. Visitors can see it now, with today's verification date.",
+        "archive": "Card archived. Visitors can no longer see it, and it is gone from search.",
+        "restore": "Card restored as a draft. Publish it to show it to visitors again."
+      },
+      "refused": {
+        "notOfficialSource": "This card can't be published: its source link must be on one of the bank's registered official sites. Edit the card to fix the link.",
+        "notFound": "That card no longer exists."
+      },
+      "statusHint": "Archived cards stay here so they can be restored."
     }
   }
 }
