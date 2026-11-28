@@ -248,6 +248,7 @@
     "navigation": "Administration navigation",
     "dashboard": "Dashboard",
     "cardsNav": "Cards",
+    "banksNav": "Banks",
     "dashboardTitle": "Administration",
     "dashboardDescription": "Manage the catalogue. Nothing here is shown to visitors until a card is published.",
     "signedInAs": "Signed in as",
@@ -373,6 +374,54 @@
         "notFound": "That card no longer exists."
       },
       "statusHint": "Archived cards stay here so they can be restored."
+    },
+    "banks": {
+      "heading": "Banks",
+      "description": "Banks Sift collects cards from. The crawler starts only from each bank's registered official sites.",
+      "newBank": "Register a bank",
+      "empty": "No banks registered yet.",
+      "view": "View",
+      "registered": "Bank registered.",
+      "sites": "Official sites",
+      "siteLang": {
+        "ar": "Arabic site",
+        "en": "English site",
+        "none": "Site (language not stated)"
+      },
+      "cadence": "Crawl cadence",
+      "cadenceValue": "Every {days} days",
+      "lastCrawl": "Last successful crawl",
+      "neverCrawled": "Not crawled successfully yet",
+      "backToBanks": "Back to banks",
+      "form": {
+        "title": "Register a bank",
+        "hint": "Register the bank once by its official sites. You can give an Arabic site, an English site or both: some banks publish different content in each language.",
+        "nameAr": "Bank name (Arabic)",
+        "nameEn": "Bank name (English)",
+        "siteUrlAr": "Official Arabic site",
+        "siteUrlEn": "Official English site",
+        "siteHint": "Optional, if the other site is given. Must start with https://. It is stored without query strings or fragments.",
+        "cadence": "Check the bank every (days)",
+        "cadenceHint": "Between 1 and 90 days.",
+        "submit": "Register bank",
+        "pending": "Registering…",
+        "back": "Back to banks",
+        "existing": "Open the bank that already uses this domain: {bank}",
+        "formErrors": {
+          "forbidden": "Your session no longer has administrator access. Sign in again.",
+          "invalid": "Some fields need attention. Fix them, then try again.",
+          "unavailable": "The bank could not be registered. Please try again."
+        },
+        "errors": {
+          "required": "This field is required.",
+          "tooLong": "This text is too long.",
+          "invalidUrl": "Enter a full web address, for example https://www.bank.com.sa.",
+          "httpsOnly": "Use the bank's secure address, starting with https://.",
+          "oneSiteRequired": "Give at least one official site: Arabic, English or both.",
+          "invalidCadence": "Enter a whole number of days from 1 to 90.",
+          "duplicateDomain": "A bank with this domain is already registered. Nothing was created."
+        }
+      }
     }
   }
 }

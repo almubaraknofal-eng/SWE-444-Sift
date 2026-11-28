@@ -142,14 +142,16 @@ enum CrawlTrigger {
 // ─── Banks and their sources ────────────────────────────────────────────────
 
 model Bank {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  nameAr      String   @map("name_ar")
-  nameEn      String   @map("name_en")
-  homepageUrl String   @map("homepage_url")
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id               String   @id @default(cuid())
+  slug             String   @unique
+  nameAr           String   @map("name_ar")
+  nameEn           String   @map("name_en")
+  homepageUrl      String   @map("homepage_url")
+  active           Boolean  @default(true)
+  /// How often the scheduler re-checks this bank, in days (S-28, S-48).
+  crawlCadenceDays Int      @default(7) @map("crawl_cadence_days")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   entryUrls       BankEntryUrl[]
   sourceGuard     BankSourceGuard?
@@ -176,6 +178,8 @@ model BankEntryUrl {
   id        String   @id @default(cuid())
   bankId    String   @map("bank_id")
   url       String
+  /// Which language version of the bank's site this is (S-28). NULL = not stated.
+  locale    Locale?
   createdAt DateTime @default(now()) @map("created_at")
 
   bank Bank @relation(fields: [bankId], references: [id], onDelete: Cascade)
