@@ -6,7 +6,10 @@ import { authHref } from "@/lib/auth/return-to";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 
 /** The admin area's sections, in navigation order. Later admin features add entries here. */
-export const ADMIN_SECTIONS = [{ key: "dashboard", path: "" }] as const;
+export const ADMIN_SECTIONS = [
+  { key: "dashboard", path: "" },
+  { key: "cardsNav", path: "/cards" },
+] as const;
 
 type Props = {
   locale: Locale;
