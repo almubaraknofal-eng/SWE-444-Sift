@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { parseCardForm, type CardFormErrors } from "@sift/schema";
 import { AccessDenied, requireAdmin } from "@/lib/auth/guards";
-import { saveCard } from "@/lib/admin/cards";
+import { changeCardStatus, saveCard } from "@/lib/admin/cards";
 import { isLocale, type Locale } from "@/lib/locale";
 
 export type CardFormState = {
@@ -40,4 +40,24 @@ export async function saveCardAction(
   const result = await saveCard(cardId, parsed.values, form.get("intent") === "publish");
   if (!result.ok) return { errors: result.errors, formError: result.formError ?? "invalid" };
   redirect(`/${locale}/admin/cards?saved=${result.cardId}`);
+}
+
+/**
+ * Publish, archive or restore a card from the admin list. Re-checks the administrator role on
+ * the server, then returns to the list with the outcome in the query string.
+ */
+export async function changeCardStatusAction(locale: Locale, form: FormData): Promise<void> {
+  if (!isLocale(locale)) return;
+  try {
+    await requireAdmin();
+  } catch (error) {
+    if (error instanceof AccessDenied) redirect(`/${locale}/admin/login`);
+    throw error;
+  }
+  const cardId = String(form.get("cardId") ?? "");
+  const change = form.get("change");
+  if (change !== "publish" && change !== "archive" && change !== "restore") return;
+  const result = await changeCardStatus(cardId, change);
+  const query = result.ok ? `changed=${change}` : `refused=${result.error}`;
+  redirect(`/${locale}/admin/cards?${query}&card=${encodeURIComponent(cardId)}`);
 }

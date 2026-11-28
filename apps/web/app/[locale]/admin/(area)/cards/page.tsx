@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin/access";
-import { listCardsForAdmin } from "@/lib/admin/cards";
+import { listCardsForAdmin, statusChangesFor } from "@/lib/admin/cards";
+import { changeCardStatusAction } from "./actions";
 import { getMessages, isLocale } from "@/lib/i18n";
-import { primaryButton, textLink } from "@/components/auth/styles";
+import { primaryButton, secondaryButton, textLink } from "@/components/auth/styles";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,13 +15,19 @@ export default async function AdminCardsPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; changed?: string; refused?: string }>;
 }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   await requireAdminPage(locale);
   const copy = getMessages(locale).admin.cards;
-  const { saved } = await searchParams;
+  const { saved, changed, refused } = await searchParams;
+  const changedNote =
+    changed === "publish" || changed === "archive" || changed === "restore"
+      ? copy.changed[changed]
+      : null;
+  const refusedNote =
+    refused === "notOfficialSource" || refused === "notFound" ? copy.refused[refused] : null;
   const cards = await listCardsForAdmin(locale);
 
   return (
@@ -31,14 +38,23 @@ export default async function AdminCardsPage({
             {copy.heading}
           </h1>
           <p className="max-w-2xl text-start text-platinum-deep">{copy.description}</p>
+          <p className="max-w-2xl text-start text-label text-platinum-deep">{copy.statusHint}</p>
         </div>
         <Link className={primaryButton} href={`/${locale}/admin/cards/new`}>
           {copy.newCard}
         </Link>
       </div>
-      {saved && (
+      {(saved || changedNote) && (
         <p role="status" className="rounded-md border border-line bg-white p-4 text-start">
-          {copy.saved}
+          {changedNote ?? copy.saved}
+        </p>
+      )}
+      {refusedNote && (
+        <p
+          role="alert"
+          className="rounded-md border border-graphite bg-white p-4 text-start font-medium"
+        >
+          {refusedNote}
         </p>
       )}
       {cards.length === 0 ? (
@@ -56,13 +72,26 @@ export default async function AdminCardsPage({
                 </p>
                 <p className="text-start text-label text-platinum-deep">{card.bankName}</p>
               </div>
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-sm border border-line px-2 py-1 text-label">
                   {copy.status[card.status]}
                 </span>
                 <Link className={textLink} href={`/${locale}/admin/cards/${card.id}`}>
                   {copy.edit}
                 </Link>
+                {statusChangesFor(card.status).map((change) => (
+                  <form key={change} action={changeCardStatusAction.bind(null, locale)}>
+                    <input type="hidden" name="cardId" value={card.id} />
+                    <input type="hidden" name="change" value={change} />
+                    <button
+                      type="submit"
+                      className={change === "publish" ? primaryButton : secondaryButton}
+                      aria-label={`${copy.actions[change]}: ${card.name ?? card.id}`}
+                    >
+                      {copy.actions[change]}
+                    </button>
+                  </form>
+                ))}
               </div>
             </li>
           ))}
