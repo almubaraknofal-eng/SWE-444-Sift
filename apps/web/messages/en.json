@@ -238,5 +238,21 @@
     "pageErrorDescription": "We couldn’t load this page right now. Please try again or return to the catalogue.",
     "retry": "Try again",
     "publicNavigation": "Account navigation"
+  },
+  "admin": {
+    "eyebrow": "Sift administration",
+    "loginTitle": "Administrator sign-in",
+    "loginDescription": "For Sift staff only. Visitors and ordinary accounts sign in on the public site.",
+    "publicSignIn": "Not staff? Sign in on the public site",
+    "areaLabel": "Administration",
+    "navigation": "Administration navigation",
+    "dashboard": "Dashboard",
+    "dashboardTitle": "Administration",
+    "dashboardDescription": "Manage the catalogue. Nothing here is shown to visitors until a card is published.",
+    "signedInAs": "Signed in as",
+    "viewSite": "View the public site",
+    "signOut": "Sign out",
+    "skipContent": "Skip to administration content",
+    "adminLink": "Administration"
   }
 }

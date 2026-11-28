@@ -40,7 +40,11 @@ export default async function LocaleLayout({ children, params }: Props) {
     <html lang={locale} dir={directionOf(locale)} className={fontVariables}>
       <body className="flex min-h-dvh flex-col bg-mist font-sans text-body text-graphite antialiased">
         <AuthUiProvider locale={locale} copy={getMessages(locale).auth}>
-          <AccountLinks locale={locale} copy={getMessages(locale).auth} />
+          <AccountLinks
+            locale={locale}
+            copy={getMessages(locale).auth}
+            adminLabel={getMessages(locale).admin.adminLink}
+          />
           {children}
         </AuthUiProvider>
         <SiteFooter locale={locale} />
