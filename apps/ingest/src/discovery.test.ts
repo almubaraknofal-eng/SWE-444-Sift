@@ -22,7 +22,7 @@ function crawl(): CrawlResult {
 test("extract sitemap URL entries, including XML namespaces and entities", () => {
   const xml =
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-    '<url><loc>https://bank.example.test/cards/gold?lang=en&amp;site=1</loc></url></urlset>';
+    "<url><loc>https://bank.example.test/cards/gold?lang=en&amp;site=1</loc></url></urlset>";
   assert.deepEqual(sitemapLocations(xml), [url("/cards/gold") + "?lang=en&site=1"]);
 });
 
@@ -38,7 +38,10 @@ test("sitemap candidates are first; no disallowed or external URLs are accepted"
       "</loc></url><url><loc>https://evil.example.test/cards/fake</loc></url></urlset>",
   });
   const result = await discoverCardPages(input, { hostname: host });
-  assert.deepEqual(result.candidates.map((item) => item.url), [url("/cards/gold")]);
+  assert.deepEqual(
+    result.candidates.map((item) => item.url),
+    [url("/cards/gold")],
+  );
   assert.equal(result.decisions[0]?.stage, "sitemap");
 });
 
@@ -109,7 +112,9 @@ test("provider failures are recorded without aborting the discovery run", async 
   });
   const result = await discoverCardPages(input, {
     hostname: host,
-    classifier: async () => { throw new Error("Provider unavailable"); },
+    classifier: async () => {
+      throw new Error("Provider unavailable");
+    },
   });
   assert.equal(result.classifierPending, true);
   assert.equal(result.candidates.length, 0);

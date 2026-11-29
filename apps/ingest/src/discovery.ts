@@ -165,8 +165,6 @@ export async function discoverCardPages(
   return {
     candidates: decisions.filter((item) => item.decision === "candidate"),
     decisions,
-    classifierPending: decisions.some(
-      (item) => item.stage === "ai" && item.decision === "pending",
-    ),
+    classifierPending: decisions.some((item) => item.stage === "ai" && item.decision === "pending"),
   };
 }
