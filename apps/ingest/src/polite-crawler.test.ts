@@ -31,7 +31,8 @@ function mock(
     return {
       status: response.status ?? 200,
       headers: {
-        get: (key: string) => (key.toLowerCase() === "location" ? response.location ?? null : null),
+        get: (key: string) =>
+          key.toLowerCase() === "location" ? (response.location ?? null) : null,
       },
       text: async () => response.body ?? "",
     };
@@ -56,7 +57,9 @@ function fixture(
         entryUrls: [origin + "/"],
         fetcher,
         now: () => timestamp,
-        sleep: async (ms) => { timestamp += ms; },
+        sleep: async (ms) => {
+          timestamp += ms;
+        },
         ...caps,
       }),
   };
@@ -85,10 +88,16 @@ test("crawler enforces robots, identifies itself, observes delay, loads sitemap"
   });
   const result = await demo.run();
   assert.equal(result.status, "completed");
-  assert.deepEqual(result.pages.map((page) => page.url), [origin + "/", origin + "/cards/gold"]);
+  assert.deepEqual(
+    result.pages.map((page) => page.url),
+    [origin + "/", origin + "/cards/gold"],
+  );
   assert.equal(result.sitemaps.length, 1);
   assert.ok(result.events.some((event) => event.type === "excluded"));
-  assert.equal(demo.calls.some((call) => call.url.includes("/private/")), false);
+  assert.equal(
+    demo.calls.some((call) => call.url.includes("/private/")),
+    false,
+  );
   assert.ok(demo.calls.every((call) => call.ua === CRAWLER_USER_AGENT));
   for (let i = 1; i < demo.calls.length; i++) {
     assert.ok(demo.calls[i]!.time - demo.calls[i - 1]!.time >= 2000);
@@ -100,7 +109,10 @@ test("inaccessible robots.txt fails closed", async () => {
   const result = await demo.run();
   assert.equal(result.status, "robots_unavailable");
   assert.equal(result.pages.length, 0);
-  assert.deepEqual(demo.calls.map((call) => call.url), [origin + "/robots.txt"]);
+  assert.deepEqual(
+    demo.calls.map((call) => call.url),
+    [origin + "/robots.txt"],
+  );
 });
 
 test("depth and page caps prevent unbounded crawling", async () => {
@@ -143,7 +155,9 @@ test("timeouts get at most two retries; failures do not abort subsequent pages",
     entryUrls: [origin + "/"],
     fetcher,
     now: () => timestamp,
-    sleep: async (ms) => { timestamp += ms; },
+    sleep: async (ms) => {
+      timestamp += ms;
+    },
   });
   assert.equal(calls.filter((call) => call.url.endsWith("/bad")).length, 3);
   assert.ok(result.events.some((event) => event.type === "error" && event.url.endsWith("/bad")));
@@ -163,7 +177,10 @@ test("redirects never escape the host or enter robots-excluded paths", async () 
 });
 
 test("safe canonical URLs preserve meaningful queries and reject IPs/credentials", () => {
-  assert.equal(canonicalUrl(origin + "/cards?utm_source=mail&lang=ar#top"), origin + "/cards?lang=ar");
+  assert.equal(
+    canonicalUrl(origin + "/cards?utm_source=mail&lang=ar#top"),
+    origin + "/cards?lang=ar",
+  );
   assert.equal(canonicalUrl("http://bank.example.test"), null);
   assert.equal(canonicalUrl("https://127.0.0.1/"), null);
   assert.equal(canonicalUrl("https://x:y@bank.example.test/"), null);
