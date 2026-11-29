@@ -6,23 +6,30 @@ import type { Locale } from "@/lib/locale";
 import type { Messages } from "@/lib/i18n";
 import { authHref, isAuthPage, safeReturnTo } from "@/lib/auth/return-to";
 import { textLink } from "@/components/auth/styles";
-type Props = { locale: Locale; copy: Messages["auth"] };
-function Links({ locale, copy }: Props) {
+type Props = { locale: Locale; copy: Messages["auth"]; adminLabel: string };
+type SessionView = { signedIn: boolean; admin: boolean };
+function Links({ locale, copy, adminLabel }: Props) {
   const pathname = usePathname() ?? `/${locale}`;
   const search = useSearchParams()?.toString();
-  const authPage = isAuthPage(pathname);
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  // The admin area has its own header (AdminShell), so the public account bar stays out of it.
+  const authPage = isAuthPage(pathname) || pathname.split("/")[2] === "admin";
+  const [view, setView] = useState<SessionView | null>(null);
+  const signedIn = view === null ? null : view.signedIn;
   useEffect(() => {
     if (authPage) return;
     const controller = new AbortController();
     // Presentation only: each protected server handler still validates its own session/role.
     void fetch("/api/auth/session", { signal: controller.signal, cache: "no-store" })
       .then(async (response) => (response.ok ? response.json() : null))
-      .then((session: { user?: { id?: string } } | null) => {
-        if (!controller.signal.aborted) setSignedIn(Boolean(session?.user?.id));
+      .then((session: { user?: { id?: string; role?: string } } | null) => {
+        if (!controller.signal.aborted)
+          setView({
+            signedIn: Boolean(session?.user?.id),
+            admin: Boolean(session?.user?.id) && session?.user?.role === "admin",
+          });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSignedIn(false);
+        if (!controller.signal.aborted) setView({ signedIn: false, admin: false });
       });
     return () => controller.abort();
   }, [pathname, authPage]);
@@ -49,6 +56,12 @@ function Links({ locale, copy }: Props) {
             {copy.register}
           </Link>
         </>
+      )}
+      {/* Shown to administrators only. Presentation: the admin pages check the role themselves. */}
+      {view?.admin === true && (
+        <Link className={`${textLink} inline-flex min-h-11 items-center`} href={`/${locale}/admin`}>
+          {adminLabel}
+        </Link>
       )}
       {signedIn === true && (
         <Link

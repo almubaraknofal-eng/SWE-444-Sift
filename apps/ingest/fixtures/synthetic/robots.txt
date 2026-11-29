@@ -1,0 +1,8 @@
+User-agent: SiftResearchBot
+Disallow: /private/
+Disallow: /cards/internal/
+Allow: /cards/internal/public-overview
+Sitemap: https://bank.example.test/sitemap.xml
+
+User-agent: *
+Disallow: /account/

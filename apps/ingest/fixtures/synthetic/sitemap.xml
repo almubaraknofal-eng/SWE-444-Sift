@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://bank.example.test/cards/gold</loc></url>
+  <url><loc>https://bank.example.test/cards/platinum</loc></url>
+  <url><loc>https://bank.example.test/about</loc></url>
+</urlset>
