@@ -106,6 +106,13 @@ test("robots.txt: another crawler's group never applies to SiftResearchBot", () 
   // A versioned token and a different case still name us.
   const versioned = parseRobots("User-agent: siftresearchbot/9.9\nDisallow: /c\n");
   assert.equal(robotsAllows(versioned, origin + "/c/1"), false);
+  // No group names us: the "*" group applies, and only it.
+  const fallback = parseRobots(
+    "User-agent: Googlebot\nDisallow: /g\n\nUser-agent: Sift\nDisallow: /s\n\nUser-agent: *\nDisallow: /all",
+  );
+  assert.equal(robotsAllows(fallback, origin + "/all/x"), false);
+  assert.equal(robotsAllows(fallback, origin + "/g"), true);
+  assert.equal(robotsAllows(fallback, origin + "/s"), true);
 });
 
 test("robots.txt: groups for the same agent combine; several agents can share a group", () => {
