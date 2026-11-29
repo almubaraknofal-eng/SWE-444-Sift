@@ -7,6 +7,8 @@ import { CatalogueFiltersForm } from "@/components/CatalogueFilters";
 import { CataloguePagination } from "@/components/CataloguePagination";
 import { RewardRateValue } from "@/components/RewardRateValue";
 import { CardProvenance } from "@/components/CardProvenance";
+import { CardActions } from "@/components/CardActions";
+import { CompareTray } from "@/components/CompareTray";
 import { Riyal } from "@/components/Riyal";
 import { cardHref, toCardList } from "@/lib/catalogue";
 import {
@@ -22,6 +24,8 @@ import { getTranslator, isLocale } from "@/lib/i18n";
 import { paginate, parsePage } from "@/lib/pagination";
 import { clearFiltersHref, parseSort } from "@/lib/sort";
 import { buildSearchWhere, normalizeSearch } from "@/lib/search";
+import { currentPath } from "@/lib/compare";
+import { loadSelectionState } from "@/lib/selection-state";
 
 // Read the published cards from the database on every request, so a change an administrator
 // publishes shows up without a rebuild (and builds never need a database).
@@ -38,6 +42,9 @@ export const dynamic = "force-dynamic";
  * Pagination happens after sorting because the rate sort groups cards by unit in code
  * (lib/sort.ts), which SQL cannot do cheaply; only one page of cards is sent to the browser.
  * The filter form has no `page` field, so applying a filter or a sort always starts at page 1.
+ *
+ * Each card can be added to the comparison (SFT-35); the tray
+ * above the list shows the current comparison selection.
  */
 export default async function HomePage({
   params,
@@ -63,12 +70,15 @@ export default async function HomePage({
   const unknownFeeWhere = buildUnknownFeeWhere(filters, searchWhere);
   const unknownIncomeWhere = buildUnknownIncomeWhere(filters, searchWhere);
   const unknownShariaWhere = buildUnknownShariaWhere(filters, searchWhere);
-  const [rows, unknownFeeCount, unknownIncomeCount, unknownShariaCount] = await Promise.all([
-    findPublishedCardsForList(locale, buildCardWhere(filters, searchWhere)),
-    unknownFeeWhere ? countPublishedCards(unknownFeeWhere) : 0,
-    unknownIncomeWhere ? countPublishedCards(unknownIncomeWhere) : 0,
-    unknownShariaWhere ? countPublishedCards(unknownShariaWhere) : 0,
-  ]);
+  const [rows, unknownFeeCount, unknownIncomeCount, unknownShariaCount, selection] =
+    await Promise.all([
+      findPublishedCardsForList(locale, buildCardWhere(filters, searchWhere)),
+      unknownFeeWhere ? countPublishedCards(unknownFeeWhere) : 0,
+      unknownIncomeWhere ? countPublishedCards(unknownIncomeWhere) : 0,
+      unknownShariaWhere ? countPublishedCards(unknownShariaWhere) : 0,
+      loadSelectionState(locale),
+    ]);
+  const returnTo = currentPath(`/${locale}`, query);
   const catalogue = paginate(toCardList(rows, locale, sort), requestedPage);
   const cards = catalogue.items;
 
@@ -113,6 +123,8 @@ export default async function HomePage({
           </p>
 
           <CatalogueFiltersForm locale={locale} filters={filters} sort={sort} />
+
+          <CompareTray locale={locale} t={t} compared={selection.compared} returnTo={returnTo} />
 
           {unknownFeeCount > 0 && (
             <p className="text-label text-start text-platinum-deep">
@@ -210,6 +222,14 @@ export default async function HomePage({
                       registeredSiteUrls={card.registeredSiteUrls}
                       verifiedAt={card.verifiedAt}
                       locale={locale}
+                    />
+                    <CardActions
+                      locale={locale}
+                      t={t}
+                      cardId={card.id}
+                      cardName={card.name}
+                      returnTo={returnTo}
+                      selection={selection}
                     />
                   </li>
                 ))}

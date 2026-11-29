@@ -5,6 +5,10 @@ import { findPublishedCardById, type PublishedCardDetailRow } from "@sift/db";
 import CardDetailError from "./error";
 import CardDetailPage from "./page";
 
+vi.mock("@/lib/selection-state", () => ({
+  loadSelectionState: async () => ({ compared: [] }),
+}));
+vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
 vi.mock("@sift/db", () => ({ findPublishedCardById: vi.fn() }));
 
 describe("card detail server-render retry", () => {
@@ -24,6 +28,8 @@ describe("card detail server-render retry", () => {
         source: { url: "https://bank.example/cards/test" },
         verifiedAt: null,
         minMonthlyIncome: null,
+        rewardType: "cashback",
+        shariaCompliant: null,
         rewardTiers: [],
         fee: null,
         translations: [

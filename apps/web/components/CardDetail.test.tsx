@@ -18,6 +18,8 @@ describe("card detail content", () => {
       source: { url: "https://bank.example/cards/test" },
       verifiedAt: null,
       minMonthlyIncome: null,
+      rewardType: "cashback" as const,
+      shariaCompliant: null,
       rewardTiers: [],
       fee: {
         annualFee: new Prisma.Decimal(0),
@@ -119,6 +121,8 @@ describe("card detail content", () => {
       const published = {
         ...card,
         minMonthlyIncome: new Prisma.Decimal(5000),
+        rewardType: "cashback" as const,
+        shariaCompliant: null,
         translations: [
           {
             ...translation,
@@ -166,7 +170,7 @@ describe("card detail content", () => {
             rewardTiers: [
               {
                 id: "tier",
-                rewardType: "cashback",
+                rewardType: "cashback" as const,
                 spendingCategory: "fuel",
                 rateUnit: "percent",
                 rate: new Prisma.Decimal(5),
