@@ -51,52 +51,88 @@ export function countPublishedCards(where: Prisma.CardWhereInput) {
   return prisma.card.count({ where: { AND: [{ status: "published" }, where] } });
 }
 
+/** The detail page's fields for one locale (shared by the detail page and the comparison). */
+function cardDetailSelect(locale: Locale) {
+  return {
+    id: true,
+    rewardType: true,
+    bank: { select: { nameAr: true, nameEn: true, entryUrls: { select: { url: true } } } },
+    source: { select: { url: true } },
+    verifiedAt: true,
+    minMonthlyIncome: true,
+    shariaCompliant: true,
+    rewardTiers: {
+      orderBy: { sortOrder: "asc" },
+      select: {
+        id: true,
+        rewardType: true,
+        spendingCategory: true,
+        rate: true,
+        rateUnit: true,
+        cap: true,
+        capPeriod: true,
+        minSpend: true,
+        translations: { where: { locale }, select: { condition: true } },
+      },
+    },
+    fee: {
+      select: {
+        annualFee: true,
+        issuanceFee: true,
+        supplementaryCardFee: true,
+        fxMarkupPct: true,
+        cashAdvanceFee: true,
+        latePaymentFee: true,
+      },
+    },
+    translations: {
+      where: { locale },
+      select: {
+        name: true,
+        feeWaiverCondition: true,
+        benefitsDescription: true,
+        rewardConditions: true,
+        eligibility: true,
+      },
+    },
+  } satisfies Prisma.CardSelect;
+}
+
 /** Public detail lookup. Drafts and archived cards are excluded in the database itself. */
 export function findPublishedCardById(id: string, locale: Locale) {
   return prisma.card.findFirst({
     where: { id, status: "published" },
-    select: {
-      id: true,
-      bank: { select: { nameAr: true, nameEn: true, entryUrls: { select: { url: true } } } },
-      source: { select: { url: true } },
-      verifiedAt: true,
-      minMonthlyIncome: true,
-      rewardTiers: {
-        orderBy: { sortOrder: "asc" },
-        select: {
-          id: true,
-          rewardType: true,
-          spendingCategory: true,
-          rate: true,
-          rateUnit: true,
-          cap: true,
-          capPeriod: true,
-          minSpend: true,
-          translations: { where: { locale }, select: { condition: true } },
-        },
-      },
-      fee: {
-        select: {
-          annualFee: true,
-          issuanceFee: true,
-          supplementaryCardFee: true,
-          fxMarkupPct: true,
-          cashAdvanceFee: true,
-          latePaymentFee: true,
-        },
-      },
-      translations: {
-        where: { locale },
-        select: {
-          name: true,
-          feeWaiverCondition: true,
-          benefitsDescription: true,
-          rewardConditions: true,
-          eligibility: true,
-        },
-      },
-    },
+    select: cardDetailSelect(locale),
   });
 }
 
 export type PublishedCardDetailRow = NonNullable<Awaited<ReturnType<typeof findPublishedCardById>>>;
+
+/**
+ * Several published cards with their full detail, for the comparison table (SFT-36). Unknown,
+ * draft and archived ids are simply absent from the result; the caller keeps its own order.
+ */
+export function findPublishedCardsByIds(ids: string[], locale: Locale) {
+  if (ids.length === 0) return Promise.resolve([] as PublishedCardDetailRow[]);
+  return prisma.card.findMany({
+    where: { id: { in: ids }, status: "published" },
+    select: cardDetailSelect(locale),
+  });
+}
+
+/** Name and bank of published cards, for the comparison tray (SFT-35). */
+export function findPublishedCardSummaries(ids: string[], locale: Locale) {
+  if (ids.length === 0) return Promise.resolve([]);
+  return prisma.card.findMany({
+    where: { id: { in: ids }, status: "published" },
+    select: {
+      id: true,
+      bank: { select: { nameAr: true, nameEn: true } },
+      translations: { where: { locale }, select: { name: true } },
+    },
+  });
+}
+
+export type PublishedCardSummaryRow = Awaited<
+  ReturnType<typeof findPublishedCardSummaries>
+>[number];

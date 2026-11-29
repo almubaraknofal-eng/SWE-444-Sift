@@ -9,9 +9,12 @@ export {
   countPublishedCards,
   findPublishedCardById,
   findPublishedCardNames,
+  findPublishedCardsByIds,
   findPublishedCardsForList,
+  findPublishedCardSummaries,
   type PublishedCardDetailRow,
   type PublishedCardRow,
+  type PublishedCardSummaryRow,
 } from "./catalogue.js";
 
 export * from "@prisma/client";
