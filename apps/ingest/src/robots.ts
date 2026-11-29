@@ -23,8 +23,8 @@ export function parseRobots(text: string, product = "SiftResearchBot"): RobotsPo
     if (!line) continue;
     const match = /^([^:]+):\s*(.*)$/.exec(line);
     if (!match) continue;
-    const key = match[1]!.trim().toLowerCase();
-    const value = match[2]!.trim();
+    const key = (match[1] ?? "").trim().toLowerCase();
+    const value = (match[2] ?? "").trim();
     if (key === "sitemap") {
       if (value) sitemaps.push(value);
       continue;
@@ -60,7 +60,7 @@ function ruleRegex(pattern: string): RegExp {
   const escaped = value
     .replace(/[^\x21-\x7e]/g, (character) => encodeURIComponent(character))
     .split("*")
-    .map((part) => part.replace(/[.*+?^$()|{}\[\]\\]/g, "\\$&"))
+    .map((part) => part.replace(/[.*+?^$()|[\]\\]/g, "\\$&"))
     .join(".*");
   return new RegExp("^" + escaped + (anchored ? "$" : ""));
 }
@@ -73,7 +73,7 @@ export function robotsAllows(policy: RobotsPolicy, url: string): boolean {
   let allowed = true;
   for (const rule of policy.rules) {
     if (!ruleRegex(rule.pattern).test(path)) continue;
-    const size = Buffer.byteLength(rule.pattern.replace(/[\*$]/g, ""), "utf8");
+    const size = Buffer.byteLength(rule.pattern.replace(/[*$]/g, ""), "utf8");
     if (size > specificity || (size === specificity && rule.allow)) {
       specificity = size;
       allowed = rule.allow;
