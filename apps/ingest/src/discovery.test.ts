@@ -118,5 +118,5 @@ test("provider failures are recorded without aborting the discovery run", async 
   });
   assert.equal(result.classifierPending, true);
   assert.equal(result.candidates.length, 0);
-  assert.match(result.decisions[0]!.reason, /Provider unavailable/);
+  assert.match((result.decisions[0]?.reason ?? ""), /Provider unavailable/);
 });
