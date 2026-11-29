@@ -1,4 +1,4 @@
-/** Robots Exclusion Protocol rules for the SiftResearchBot user-agent. */
+/** RFC 9309 robots rules for the SiftResearchBot user-agent. */
 export interface RobotRule {
   allow: boolean;
   pattern: string;
