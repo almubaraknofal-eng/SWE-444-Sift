@@ -60,7 +60,7 @@ try {
     const page = await context.newPage();
     try {
       await page.goto(root + "/" + mode, { waitUntil: "domcontentloaded", timeout: 3000 });
-      const initial = await page.content();
+      const originalHtml = await readFile(resolve(fixtures, files[mode]), "utf8");
       if (mode === "rendered") await page.locator("[data-card]").waitFor({ timeout: 3000 });
       if (mode === "never-idle") {
         try {
@@ -70,9 +70,9 @@ try {
           console.log("networkidle timed out; continuing with available DOM");
         }
       }
-      const final = await page.content();
-      const hadCardBefore = initial.includes('data-card="true"');
-      const hasCardAfter = final.includes('data-card="true"');
+      // Inspect original HTML markup, not JavaScript string literals containing markup.
+      const hadCardBefore = /<article\b[^>]*data-card="true"/i.test(originalHtml);
+      const hasCardAfter = (await page.locator('[data-card="true"]').count()) > 0;
       console.log(JSON.stringify({ mode, hadCardBefore, hasCardAfter }));
       if (mode === "rendered" && (hadCardBefore || !hasCardAfter)) {
         throw new Error("Client-rendering demonstration did not pass");
