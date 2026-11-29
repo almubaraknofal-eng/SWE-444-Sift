@@ -1,0 +1,28 @@
+name: one-time-format-sft49
+on:
+  push:
+    branches: [sft-49-polite-crawler]
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prettier --write "apps/ingest/src/polite-crawler.ts" "apps/ingest/src/polite-crawler.test.ts" "apps/ingest/src/robots.ts"
+      - name: Commit formatted changes and remove this temporary workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "apps/ingest/src/polite-crawler.ts" "apps/ingest/src/polite-crawler.test.ts" "apps/ingest/src/robots.ts"
+          git rm .github/workflows/format-sft49-final.yml
+          git commit -m "SFT-49: Format crawler and discovery changes"
+          git push
