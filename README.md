@@ -33,7 +33,7 @@ That's the whole setup. If `pnpm build` passes on a fresh clone, your environmen
 
 Run `pnpm check` before you open a pull request.
 
-**Deployment.** Pull requests get a Vercel preview, and merges to `main` deploy to production, in both cases only after the `ci` workflow passes in GitHub Actions. Setup, environment variables, rollback and verification: [`docs/deploy.md`](docs/deploy.md).
+**Deployment.** Pull requests get a Vercel preview, and merges to `main` deploy to production, in both cases only after the `ci` workflow passes in GitHub Actions. The ingestion worker runs separately on Railway, built from `apps/ingest/Dockerfile` (Playwright browsers included), and redeploys only when its own code or the shared packages change. Setup, environment variables, rollback and verification for both: [`docs/deploy.md`](docs/deploy.md).
 
 **Authentication learning (SFT-41).** Local Auth.js demonstration, session revocation design,
 password hashing, and protected-route exercise: [`docs/auth-learning.md`](docs/auth-learning.md).
@@ -47,13 +47,14 @@ password hashing, and protected-route exercise: [`docs/auth-learning.md`](docs/a
 ```
 apps/
   web/        Public web app (Next.js) — catalogue, comparison, accounts, admin
-  ingest/     Ingestion worker — crawl, extract, diff, schedule
+  ingest/     Ingestion worker — crawl, extract, diff, schedule (Railway; Dockerfile here)
 packages/
   db/         Prisma schema, migrations and seed — shared by web and ingest
   schema/     Shared domain types and validation, defined once
+.railway/     Railway settings for the worker service (Infrastructure as Code)
 ```
 
-**The web app never crawls. The worker never serves a page.** They share the database and the `packages/*` code, nothing else. The worker is a separate long-running service because a bank crawl takes minutes and serverless request timeouts would kill it mid-run.
+**The web app never crawls. The worker never serves a page.** They share the database and the `packages/*` code, nothing else. The worker is a separate long-running service because a bank crawl takes minutes and serverless request timeouts would kill it mid-run. Run it locally with `pnpm build`, then `DATABASE_URL=… pnpm --filter @sift/ingest start`; `pnpm --filter @sift/ingest browser:check` checks that headless Chromium launches (after `pnpm --filter @sift/ingest exec playwright install chromium` on your machine).
 
 A package depends on another with `"@sift/schema": "workspace:*"` in its `package.json`.
 
