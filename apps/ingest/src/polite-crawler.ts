@@ -264,7 +264,9 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     }
   }
 
-  const queue = seeds.filter((url): url is string => url !== null).map((url) => ({ url, depth: 0 }));
+  const queue = seeds
+    .filter((url): url is string => url !== null)
+    .map((url) => ({ url, depth: 0 }));
   const queued = new Set(seeds as string[]);
   const visited = new Set<string>();
   let attempts = 0;
