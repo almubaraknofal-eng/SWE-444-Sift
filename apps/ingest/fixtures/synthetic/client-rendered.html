@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Rendered fictional bank</title>
+  </head>
+  <body>
+    <main id="cards">Loading products...</main>
+    <script>
+      setTimeout(() => {
+        document.querySelector("#cards").innerHTML =
+          '<article data-card="true">Example Visa Gold</article>';
+      }, 120);
+    </script>
+  </body>
+</html>
