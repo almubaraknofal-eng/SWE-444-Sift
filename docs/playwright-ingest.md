@@ -12,11 +12,11 @@ The example lives in apps/web/scripts because @sift/web already has @playwright/
 
 Optional modes: --mode=static, --mode=rendered, --mode=never-idle.
 
-| Fixture | Expected observation |
-| --- | --- |
-| static.html | The card is in the initial HTTP HTML: browser rendering is unnecessary. |
-| client-rendered.html | Initial HTML lacks the card. JavaScript renders a card; waiting for [data-card] finds it. |
-| never-idle.html | Repeated network requests prevent networkidle; a timeout is logged, then the available DOM is returned. |
+| Fixture              | Expected observation                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------- |
+| static.html          | The card is in the initial HTTP HTML: browser rendering is unnecessary.                                 |
+| client-rendered.html | Initial HTML lacks the card. JavaScript renders a card; waiting for [data-card] finds it.               |
+| never-idle.html      | Repeated network requests prevent networkidle; a timeout is logged, then the available DOM is returned. |
 
 The script prints a JSON result for each fixture, with hadCardBefore and hasCardAfter. It closes pages, the browser, and the localhost server after the test.
 

@@ -8,7 +8,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
-const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../ingest/fixtures/synthetic");
+const fixtures = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../ingest/fixtures/synthetic",
+);
 const files = {
   static: "static.html",
   rendered: "client-rendered.html",
@@ -44,7 +47,10 @@ try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext();
   await context.route("**/*", (route) =>
-    route.request().url().startsWith(root + "/")
+    route
+      .request()
+      .url()
+      .startsWith(root + "/")
       ? route.continue()
       : route.abort("blockedbyclient"),
   );
