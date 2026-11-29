@@ -1,6 +1,7 @@
 import { parseRobots, robotsAllows, type RobotsPolicy } from "./robots.js";
 
-export const CRAWLER_USER_AGENT = "SiftResearchBot/0.1 (+https://github.com/sweabdullah/SWE-444-Sift)";
+export const CRAWLER_USER_AGENT =
+  "SiftResearchBot/0.1 (+https://github.com/sweabdullah/SWE-444-Sift)";
 export const MIN_HOST_DELAY_MS = 2000;
 export const MAX_PAGE_DEPTH = 3;
 export const MAX_PAGES_PER_RUN = 200;
@@ -54,7 +55,8 @@ export function canonicalUrl(raw: string, base?: string): string | null {
       url.username ||
       url.password ||
       (url.port && url.port !== "443")
-    ) return null;
+    )
+      return null;
     if (!url.hostname || /^(localhost|.*\.localhost)$/.test(url.hostname)) return null;
     if (/^(?:\d+\.){3}\d+$/.test(url.hostname) || url.hostname.includes(":")) return null;
     if (/javascript:/i.test(url.pathname)) return null;
@@ -243,23 +245,16 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
 
   const robotsUrl = "https://" + hostname + "/robots.txt";
   const robotsReply = await request(robotsUrl, null);
-  if (
-    !robotsReply ||
-    ![200, 404, 410].includes(robotsReply.status)
-  ) {
+  if (!robotsReply || ![200, 404, 410].includes(robotsReply.status)) {
     result.status = "robots_unavailable";
     log("error", robotsUrl, "robots.txt unavailable: fail closed");
     return result;
   }
   const policy =
-    robotsReply.status === 200
-      ? parseRobots(robotsReply.body)
-      : { rules: [], sitemaps: [] };
+    robotsReply.status === 200 ? parseRobots(robotsReply.body) : { rules: [], sitemaps: [] };
   result.robots = policy;
   log("robots", robotsUrl, robotsReply.status === 200 ? "Policy loaded" : "No policy published");
-  const sitemapUrls = [
-    ...new Set([...policy.sitemaps, "https://" + hostname + "/sitemap.xml"]),
-  ]
+  const sitemapUrls = [...new Set([...policy.sitemaps, "https://" + hostname + "/sitemap.xml"])]
     .filter(inScope)
     .slice(0, 5);
   for (const sitemapUrl of sitemapUrls) {
@@ -269,7 +264,9 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     }
   }
 
-  const queue = seeds.filter((url): url is string => url !== null).map((url) => ({ url, depth: 0 }));
+  const queue = seeds
+    .filter((url): url is string => url !== null)
+    .map((url) => ({ url, depth: 0 }));
   const queued = new Set(seeds as string[]);
   const visited = new Set<string>();
   let attempts = 0;
