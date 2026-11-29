@@ -26,7 +26,7 @@ function mock(
   now: () => number,
 ): Fetcher {
   return async (url, options) => {
-    calls.push({ url, time: now(), ua: options.headers["User-Agent"]! });
+    calls.push({ url, time: now(), ua: options.headers["User-Agent"] ?? "" });
     const response = data[url] ?? { status: 404 };
     return {
       status: response.status ?? 200,
@@ -91,7 +91,7 @@ test("crawler enforces robots, identifies itself, observes delay, loads sitemap"
   assert.equal(demo.calls.some((call) => call.url.includes("/private/")), false);
   assert.ok(demo.calls.every((call) => call.ua === CRAWLER_USER_AGENT));
   for (let i = 1; i < demo.calls.length; i++) {
-    assert.ok(demo.calls[i]!.time - demo.calls[i - 1]!.time >= 2000);
+    assert.ok((demo.calls[i]?.time ?? 0) - (demo.calls[i - 1]?.time ?? 0) >= 2000);
   }
 });
 
@@ -134,7 +134,7 @@ test("timeouts get at most two retries; failures do not abort subsequent pages",
   );
   const fetcher: Fetcher = async (url, options) => {
     if (url.endsWith("/bad")) {
-      calls.push({ url, time: timestamp, ua: options.headers["User-Agent"]! });
+      calls.push({ url, time: timestamp, ua: options.headers["User-Agent"] ?? "" });
       throw new Error("timeout");
     }
     return baseline(url, options);
