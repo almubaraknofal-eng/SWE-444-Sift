@@ -22,7 +22,7 @@ export type CardPageClassifier = (input: {
 }) => Promise<Classification>;
 export interface DiscoveryResult {
   candidates: DiscoveryRecord[];
-  /** Full decision trail for later persistence and administrator inspection. */
+  /** Full decision trail for administrator review; discovery never publishes cards. */
   decisions: DiscoveryRecord[];
   classifierPending: boolean;
 }
