@@ -83,7 +83,7 @@ function decodeEntities(text: string): string {
         "&apos;": "'",
         "&nbsp;": " ",
       };
-      if (basic[original.toLowerCase()]) return basic[original.toLowerCase()]!;
+      if (basic[original.toLowerCase()]) return basic[original.toLowerCase()] ?? original;
       const code = decimal ? Number(decimal) : parseInt(hex ?? "", 16);
       return Number.isInteger(code) && code > 0 && code <= 0x10ffff
         ? String.fromCodePoint(code)
@@ -121,8 +121,8 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
   if (!options.entryUrls.length) throw new Error("Registered HTTPS entry URL required");
   const seeds = options.entryUrls.map((url) => canonicalUrl(url));
   if (seeds.some((url) => !url)) throw new Error("Invalid or unsafe registered URL");
-  const hostname = new URL(seeds[0]!).hostname;
-  if (seeds.some((url) => new URL(url!).hostname !== hostname)) {
+  const hostname = new URL(seeds[0] ?? "").hostname;
+  if (seeds.some((url) => new URL(url ?? "").hostname !== hostname)) {
     throw new Error("Crawl one approved hostname at a time");
   }
   const maxPages = Math.min(Math.max(options.maxPages ?? MAX_PAGES_PER_RUN, 1), MAX_PAGES_PER_RUN);
@@ -264,17 +264,18 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     }
   }
 
-  const queue = seeds.map((url) => ({ url: url!, depth: 0 }));
+  const queue = seeds.filter((url): url is string => url !== null).map((url) => ({ url, depth: 0 }));
   const queued = new Set(seeds as string[]);
   const visited = new Set<string>();
   let attempts = 0;
   for (let cursor = 0; cursor < queue.length; cursor++) {
     if (attempts >= maxPages) {
       result.pageCapHit = true;
-      log("cap", queue[cursor]!.url, "Maximum " + maxPages + " pages reached");
+      log("cap", queue[cursor]?.url ?? "", "Maximum " + maxPages + " pages reached");
       break;
     }
-    const item = queue[cursor]!;
+    const item = queue[cursor];
+    if (!item) break;
     if (visited.has(item.url)) continue;
     visited.add(item.url);
     if (!robotsAllows(policy, item.url)) {
