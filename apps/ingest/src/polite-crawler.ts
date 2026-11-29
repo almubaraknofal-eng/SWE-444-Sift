@@ -5,6 +5,11 @@ export const CRAWLER_USER_AGENT =
 export const MIN_HOST_DELAY_MS = 2000;
 export const MAX_PAGE_DEPTH = 3;
 export const MAX_PAGES_PER_RUN = 200;
+/** A request that fails or times out is retried at most this many times (3 attempts in all). */
+export const MAX_RETRIES = 2;
+/** First retry waits this long; each further retry doubles it (2 s, then 4 s). */
+export const RETRY_BASE_DELAY_MS = 2000;
+export const DEFAULT_TIMEOUT_MS = 10000;
 const MAX_RESPONSE_BYTES = 1000000;
 const MAX_REDIRECTS = 5;
 
@@ -40,13 +45,80 @@ export interface CrawlOptions {
   sleep?: (milliseconds: number) => Promise<void>;
   maxPages?: number;
   maxDepth?: number;
+  /** Per attempt, covering the response headers and the body. */
   timeoutMs?: number;
+  /** Shared per-host spacing. Defaults to one pacer for the whole process. */
+  pacer?: HostPacer;
+  /** Called with each event as it happens (the same events end up in `CrawlResult.events`). */
+  onEvent?: (event: CrawlEvent) => void;
 }
 
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
-/** Canonicalize candidates, never provenance; remove tracking but preserve meaningful queries. */
+/**
+ * Spaces the start of every request to one host by at least `minDelayMs`, across every crawl
+ * that shares the pacer. Callers queue per host, so two concurrent runs against the same bank
+ * still take turns instead of each keeping its own clock.
+ */
+export class HostPacer {
+  private readonly nextStart = new Map<string, number>();
+  private readonly turns = new Map<string, Promise<void>>();
+
+  constructor(readonly minDelayMs = MIN_HOST_DELAY_MS) {}
+
+  /** Resolves when a request to `host` may start, and books the slot after it. */
+  async wait(
+    host: string,
+    now: () => number = Date.now,
+    sleep: (milliseconds: number) => Promise<void> = wait,
+  ): Promise<void> {
+    const previous = this.turns.get(host) ?? Promise.resolve();
+    let release = () => {};
+    const mine = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const queue = previous.then(() => mine);
+    this.turns.set(host, queue);
+    await previous;
+    try {
+      const delay = Math.max(0, (this.nextStart.get(host) ?? -Infinity) - now());
+      if (delay > 0) await sleep(delay);
+      this.nextStart.set(host, now() + this.minDelayMs);
+    } finally {
+      release();
+      if (this.turns.get(host) === queue) this.turns.delete(host);
+    }
+  }
+}
+
+/** The process-wide pacer used when a crawl is not given its own. */
+export const sharedHostPacer = new HostPacer();
+
+class TimeoutError extends Error {
+  constructor(milliseconds: number) {
+    super("Timed out after " + milliseconds + " ms");
+    this.name = "TimeoutError";
+  }
+}
+/** Not worth retrying: the same request would fail the same way. */
+class PermanentError extends Error {}
+
+const isTransient = (status: number) => status === 408 || status === 429 || status >= 500;
+
+type Attempt = { status: number; location: string | null; body: string };
+
+/** The loser of a timeout race may reject later; that must not become an unhandled rejection. */
+function quiet<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => undefined);
+  return promise;
+}
+
+/**
+ * Canonicalize candidates, never provenance; remove tracking but preserve meaningful queries.
+ * Query order is kept as published: reordering would change which robots.txt rules match the
+ * URL actually requested (e.g. "Disallow: /search?q=").
+ */
 export function canonicalUrl(raw: string, base?: string): string | null {
   try {
     const url = new URL(raw, base);
@@ -64,7 +136,6 @@ export function canonicalUrl(raw: string, base?: string): string | null {
     for (const key of [...url.searchParams.keys()]) {
       if (/^(utm_|gclid$|fbclid$|msclkid$)/i.test(key)) url.searchParams.delete(key);
     }
-    url.searchParams.sort();
     return url.toString();
   } catch {
     return null;
@@ -116,6 +187,11 @@ export function extractLinks(html: string, base: string): Array<{ url: string; t
  * Crawl one approved HTTPS hostname, returning inspectable pages/events.
  * No production worker wiring or database writes; callers own persistence.
  * Live bank requests require separate authorization and review.
+ *
+ * Caps: `maxPages` counts page fetch attempts (successful or not), so a run never makes more than
+ * that many page requests plus robots.txt, sitemaps, redirects and retries. Depth 0 is an entry
+ * URL; pages at `maxDepth` are fetched but their links are not followed. Hitting either cap ends
+ * the run normally (`status: "completed"`) with `pageCapHit` / `depthCapHit` set and a "cap" event.
  */
 export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
   if (!options.entryUrls.length) throw new Error("Registered HTTPS entry URL required");
@@ -130,6 +206,8 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
   const fetcher = options.fetcher ?? ((url, init) => fetch(url, init));
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? wait;
+  const pacer = options.pacer ?? sharedHostPacer;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const events: CrawlEvent[] = [];
   const pages: CrawledPage[] = [];
   const sitemaps: CrawlResult["sitemaps"] = [];
@@ -142,14 +220,93 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     pageCapHit: false,
     depthCapHit: false,
   };
-  let nextStart = 0;
   const log = (type: CrawlEvent["type"], url: string, detail: string) => {
-    events.push({ type, url, detail });
+    const event = { type, url, detail };
+    events.push(event);
+    options.onEvent?.(event);
   };
   const inScope = (raw: string) => {
     const url = canonicalUrl(raw);
     return !!url && new URL(url).hostname === hostname;
   };
+
+  /**
+   * One attempt: wait for the host's turn, then fetch. The timeout covers the headers and the
+   * body, and is enforced here even if the fetcher ignores the abort signal.
+   */
+  async function attemptOnce(target: string): Promise<Attempt> {
+    await pacer.wait(hostname, now, sleep);
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new TimeoutError(timeoutMs);
+        controller.abort(error);
+        reject(error);
+      }, timeoutMs);
+    });
+    try {
+      const response = await Promise.race([
+        quiet(
+          fetcher(target, {
+            redirect: "manual",
+            headers: {
+              "User-Agent": CRAWLER_USER_AGENT,
+              Accept: "text/html,application/xml,text/xml;q=0.9,*/*;q=0.5",
+            },
+            signal: controller.signal,
+          }),
+        ),
+        expired,
+      ]);
+      const status = response.status;
+      const location = response.headers.get("location");
+      // A redirect or a transient failure is not read; its body is never used.
+      if ((status >= 300 && status < 400) || isTransient(status)) {
+        return { status, location, body: "" };
+      }
+      const length = Number(response.headers.get("content-length"));
+      if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) {
+        throw new PermanentError("Response size cap exceeded");
+      }
+      const body = await Promise.race([quiet(response.text()), expired]);
+      if (Buffer.byteLength(body) > MAX_RESPONSE_BYTES) {
+        throw new PermanentError("Response size cap exceeded");
+      }
+      return { status, location, body };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Up to MAX_RETRIES + 1 attempts with exponential backoff; null once recorded as an error. */
+  async function attemptWithRetries(target: string): Promise<Attempt | null> {
+    for (let attempt = 1; ; attempt++) {
+      const backoff = RETRY_BASE_DELAY_MS * 2 ** (attempt - 1);
+      const retryNote = "; retry " + attempt + "/" + MAX_RETRIES + " in " + backoff + " ms";
+      let response: Attempt;
+      try {
+        response = await attemptOnce(target);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        if (error instanceof PermanentError) {
+          log("error", target, reason);
+          return null;
+        }
+        if (attempt > MAX_RETRIES) {
+          log("error", target, "Failed after " + attempt + " attempts: " + reason);
+          return null;
+        }
+        log("retry", target, reason + retryNote);
+        await sleep(backoff);
+        continue;
+      }
+      // After the last retry a transient status is returned and recorded by the caller.
+      if (!isTransient(response.status) || attempt > MAX_RETRIES) return response;
+      log("retry", target, "HTTP " + response.status + retryNote);
+      await sleep(backoff);
+    }
+  }
 
   async function request(
     initial: string,
@@ -171,48 +328,14 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
         return null;
       }
       redirectSeen.add(target);
-      let response: HttpReply | undefined;
-      for (let attempt = 0; attempt <= 2; attempt++) {
-        const delay = Math.max(0, nextStart - now());
-        if (delay) await sleep(delay);
-        nextStart = now() + MIN_HOST_DELAY_MS;
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 10000);
-        try {
-          response = await fetcher(target, {
-            redirect: "manual",
-            headers: {
-              "User-Agent": CRAWLER_USER_AGENT,
-              Accept: "text/html,application/xml,text/xml;q=0.9,*/*;q=0.5",
-            },
-            signal: controller.signal,
-          });
-          const transient =
-            response.status === 408 || response.status === 429 || response.status >= 500;
-          if (!transient || attempt === 2) break;
-          log("retry", target, "HTTP " + response.status + ", attempt " + (attempt + 1) + "/2");
-        } catch (error) {
-          if (attempt === 2) {
-            log("error", target, "Request failed after three attempts: " + String(error));
-            return null;
-          }
-          log("retry", target, "Request failed, attempt " + (attempt + 1) + "/2");
-        } finally {
-          clearTimeout(timeout);
-        }
-        await sleep(2000 * 2 ** attempt);
-      }
-      if (!response) {
-        log("error", target, "No response");
-        return null;
-      }
+      const response = await attemptWithRetries(target);
+      if (!response) return null;
       if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get("location");
-        if (!location) {
+        if (!response.location) {
           log("error", target, "Redirect lacks Location");
           return null;
         }
-        const next = canonicalUrl(location, target);
+        const next = canonicalUrl(response.location, target);
         if (!next || !inScope(next)) {
           log("excluded", target, "Redirect leaves approved HTTPS host");
           return null;
@@ -221,23 +344,7 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
         target = next;
         continue;
       }
-      const length = Number(response.headers.get("content-length"));
-      if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) {
-        log("error", target, "Response size cap exceeded");
-        return null;
-      }
-      let body: string;
-      try {
-        body = await response.text();
-      } catch (error) {
-        log("error", target, "Unreadable response: " + String(error));
-        return null;
-      }
-      if (Buffer.byteLength(body) > MAX_RESPONSE_BYTES) {
-        log("error", target, "Response size cap exceeded");
-        return null;
-      }
-      return { url: target, status: response.status, body };
+      return { url: target, status: response.status, body: response.body };
     }
     log("error", target, "Too many redirects");
     return null;
@@ -271,14 +378,14 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
   const visited = new Set<string>();
   let attempts = 0;
   for (let cursor = 0; cursor < queue.length; cursor++) {
-    if (attempts >= maxPages) {
-      result.pageCapHit = true;
-      log("cap", queue[cursor]?.url ?? "", "Maximum " + maxPages + " pages reached");
-      break;
-    }
     const item = queue[cursor];
     if (!item) break;
     if (visited.has(item.url)) continue;
+    if (attempts >= maxPages) {
+      result.pageCapHit = true;
+      log("cap", item.url, "Maximum " + maxPages + " pages reached");
+      break;
+    }
     visited.add(item.url);
     if (!robotsAllows(policy, item.url)) {
       log("excluded", item.url, "robots.txt disallowed");
@@ -296,20 +403,21 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     const links = extractLinks(reply.body, reply.url);
     pages.push({ url: reply.url, html: reply.body, depth: item.depth, links });
     log("fetched", reply.url, "depth=" + item.depth);
-    if (item.depth >= maxDepth) {
-      if (links.some((link) => inScope(link.url) && !visited.has(link.url))) {
-        result.depthCapHit = true;
-        log("cap", reply.url, "Maximum link depth " + maxDepth + " reached");
-      }
-      continue;
-    }
     for (const link of links) {
       if (!inScope(link.url) || queued.has(link.url) || visited.has(link.url)) continue;
+      queued.add(link.url);
       if (!robotsAllows(policy, link.url)) {
         log("excluded", link.url, "robots.txt disallowed");
         continue;
       }
-      queued.add(link.url);
+      if (item.depth >= maxDepth) {
+        // A followable link one level too deep: the depth cap, not the site, ended this branch.
+        if (!result.depthCapHit) {
+          result.depthCapHit = true;
+          log("cap", link.url, "Maximum link depth " + maxDepth + " reached");
+        }
+        continue;
+      }
       queue.push({ url: link.url, depth: item.depth + 1 });
     }
   }
