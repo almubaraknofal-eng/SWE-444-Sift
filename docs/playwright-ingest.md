@@ -28,3 +28,13 @@ The script prints a JSON result for each fixture, with hadCardBefore and hasCard
 - Never bypass authentication, CAPTCHAs, WAF, bank terms, or an express block. Bound browser concurrency and capture errors.
 
 This fulfills the SFT-55 learning objective, not SFT-51's production renderer. See the SFT-54 policy and the Linear SFT-55 issue for follow-on context.
+
+## Verified headless-browser run
+
+On 29 November 2026, all three fixtures passed in real Chromium on GitHub Actions:
+
+- Static: card present before and after browser rendering.
+- Client-rendered: card absent from static HTML and present after JavaScript execution.
+- Never-idle: bounded network-idle wait timed out, and the available DOM remained readable.
+
+[Browser smoke-test evidence](https://github.com/sweabdullah/SWE-444-Sift/actions/runs/46301367427).
