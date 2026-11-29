@@ -46,7 +46,7 @@ export function sitemapLocations(xml: string): string[] {
   for (const entry of entries) {
     if (locations.length >= 5000) break;
     const match = /<(?:\w+:)?loc\b[^>]*>([\s\S]*?)<\/(?:\w+:)?loc>/i.exec(entry[1] ?? "");
-    if (match) locations.push(decodeXml(match[1]!.trim()));
+    if (match) locations.push(decodeXml((match[1] ?? "").trim()));
   }
   return locations;
 }
