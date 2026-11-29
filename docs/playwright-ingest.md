@@ -4,7 +4,7 @@
 
 ## First decide: do you need a browser at all?
 
-Most bank product pages are server-rendered. A plain `fetch()` returns the fees and rates in the HTML, and that is what the SFT-49 crawler does. A browser costs hundreds of MB of RAM and several seconds per page, and it makes many more requests to the bank (scripts, XHR, images, fonts).
+Check each bank before assuming it needs a browser. When a product page is server-rendered, a plain `fetch()` already returns the fees and rates in the HTML, and that is what the SFT-49 crawler does. A browser typically costs far more memory and time per page, and it makes many more requests to the bank (scripts, XHR, images, fonts).
 
 | Signal in the plain HTTP response                                                                             | Use                                                    |
 | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
