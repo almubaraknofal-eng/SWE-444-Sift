@@ -70,8 +70,9 @@ try {
           console.log("networkidle timed out; continuing with available DOM");
         }
       }
-      // Inspect original HTML markup, not JavaScript string literals containing markup.
-      const hadCardBefore = /<article\b[^>]*data-card="true"/i.test(originalHtml);
+      // Ignore script bodies: JavaScript can contain HTML-looking text before rendering.
+      const staticMarkup = originalHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
+      const hadCardBefore = /<article\b[^>]*data-card="true"/i.test(staticMarkup);
       const hasCardAfter = (await page.locator('[data-card="true"]').count()) > 0;
       console.log(JSON.stringify({ mode, hadCardBefore, hasCardAfter }));
       if (mode === "rendered" && (hadCardBefore || !hasCardAfter)) {
