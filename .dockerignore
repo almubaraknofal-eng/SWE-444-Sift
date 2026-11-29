@@ -1,0 +1,22 @@
+# Build context for apps/ingest/Dockerfile (the repository root). Keep it small and secret-free.
+.git
+.github
+.vscode
+.railway
+.vercel
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+
+# Never send local secrets to a build.
+**/.env
+**/.env.*
+!**/.env.example
+
+# The web app is not part of the worker image; only its manifest is needed (frozen lockfile).
+apps/web
+!apps/web/package.json
+docs
