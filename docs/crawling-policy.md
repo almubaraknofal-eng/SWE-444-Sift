@@ -4,18 +4,18 @@
 
 ## Policy at a glance
 
-| Rule | Sift policy | Reason |
-| --- | --- | --- |
-| Crawl targets | Start only from URLs registered for an approved bank; follow only the same HTTPS hostname | Do not accidentally visit third-party links or unrelated sites |
-| Identification | Send \`SiftResearchBot/0.1 (+https://github.com/sweabdullah/SWE-444-Sift)\` on **every** request, including robots and sitemaps | Identify the educational crawler and its project |
-| robots.txt | Fetch \`/robots.txt\` before pages, respect the most specific matching Allow/Disallow rule for the bot; a tie permits Allow | Honor publisher restrictions, as defined by RFC 9309 |
-| Missing robots | A definite 404/410 means no robots file was published; record the status and proceed conservatively | Missing rules are different from inaccessible rules |
-| Unavailable robots | 401/403, 429, timeouts, 5xx, malformed/oversize responses: **stop this host** (fail closed); do not use cached permission as an excuse | Avoid crawling when authorization or policy cannot be verified |
-| Delay | At least **2 seconds between request starts per host**, including retries, robots, sitemaps and redirects; honor longer site limits | Avoid burdening a bank |
-| Limits | Maximum link depth **3** (entry page depth 0), **200 HTML pages** per bank/run, bounded sitemap references and response sizes | Avoid runaway work |
-| Retries | At most **2 retries** after initial timeout or transient failure; exponential backoff, then log an error and continue with other allowed pages | A bad page does not cause an endless run |
-| Redirects | Inspect each redirect; never follow to a different hostname, non-HTTPS URL, credentials in URL, or blocked path | Prevent bypassing the bank boundary |
-| Forbidden behavior | No logins, credential use, CAPTCHAs, WAF bypass, paid endpoints, personal data, API probing, or evasion of rate limits | The intended scope is public product information |
+| Rule               | Sift policy                                                                                                                                    | Reason                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Crawl targets      | Start only from URLs registered for an approved bank; follow only the same HTTPS hostname                                                      | Do not accidentally visit third-party links or unrelated sites |
+| Identification     | Send \`SiftResearchBot/0.1 (+https://github.com/sweabdullah/SWE-444-Sift)\` on **every** request, including robots and sitemaps                | Identify the educational crawler and its project               |
+| robots.txt         | Fetch \`/robots.txt\` before pages, respect the most specific matching Allow/Disallow rule for the bot; a tie permits Allow                    | Honor publisher restrictions, as defined by RFC 9309           |
+| Missing robots     | A definite 404/410 means no robots file was published; record the status and proceed conservatively                                            | Missing rules are different from inaccessible rules            |
+| Unavailable robots | 401/403, 429, timeouts, 5xx, malformed/oversize responses: **stop this host** (fail closed); do not use cached permission as an excuse         | Avoid crawling when authorization or policy cannot be verified |
+| Delay              | At least **2 seconds between request starts per host**, including retries, robots, sitemaps and redirects; honor longer site limits            | Avoid burdening a bank                                         |
+| Limits             | Maximum link depth **3** (entry page depth 0), **200 HTML pages** per bank/run, bounded sitemap references and response sizes                  | Avoid runaway work                                             |
+| Retries            | At most **2 retries** after initial timeout or transient failure; exponential backoff, then log an error and continue with other allowed pages | A bad page does not cause an endless run                       |
+| Redirects          | Inspect each redirect; never follow to a different hostname, non-HTTPS URL, credentials in URL, or blocked path                                | Prevent bypassing the bank boundary                            |
+| Forbidden behavior | No logins, credential use, CAPTCHAs, WAF bypass, paid endpoints, personal data, API probing, or evasion of rate limits                         | The intended scope is public product information               |
 
 Do not launch a live crawl just because it is technically possible. The project owner should approve the exact bank hostnames, review their terms of service and any opt-out notices, and provide a reachable contact route. A robots allowance does **not** constitute legal permission; conversely, public access does not override terms, intellectual-property rights, privacy rules, or a direct request to stop. If a bank objects or serves a blocking response, stop and escalate. Respect copyright when retaining bank HTML: use minimal, sanitized excerpts and avoid exposing third-party copies publicly. This note is technical and ethical guidance, not a legal opinion.
 
@@ -41,6 +41,7 @@ RFC 9309 uses the **longest matching rule** and favors Allow on equally specific
 ## Sitemaps and canonical URLs
 
 The synthetic [sitemap.xml](../apps/ingest/fixtures/synthetic/sitemap.xml) lists:
+
 - \`https://bank.example.test/cards/gold\` — a candidate card page;
 - \`https://bank.example.test/cards/platinum\` — another candidate;
 - \`https://bank.example.test/about\` — not a credit-card page.
