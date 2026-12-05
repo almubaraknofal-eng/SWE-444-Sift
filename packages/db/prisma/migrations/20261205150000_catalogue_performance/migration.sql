@@ -11,13 +11,13 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 -- are normalised by the database instead of being loaded into the app: NFC, then drop the
 -- combining marks of the Arabic script (harakat, Quranic annotation marks, the extended
 -- Arabic-A/B marks), then lower case. The character class is every code point that is both
--- \p{Mark} and \p{Script_Extensions=Arabic} in Unicode 16; the web DB test checks it still
+-- \p{Mark} and \p{Script_Extensions=Arabic} in Unicode 17 (U+10EFA-B are new in 17); the web DB test checks it still
 -- agrees with JavaScript. The search needle is normalised by `normalizeSearch` itself.
 CREATE FUNCTION public.sift_search_normalize(value text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
 RETURN pg_catalog.lower(pg_catalog.regexp_replace(
   pg_catalog.normalize(value, 'NFC'),
-  U&'[\0610-\061A\064B-\065F\0670\06D6-\06DC\06DF-\06E4\06E7-\06E8\06EA-\06ED\0897-\089F\08CA-\08E1\08E3-\08FF\+0102E0\+010EFC-\+010EFF]',
+  U&'[\0610-\061A\064B-\065F\0670\06D6-\06DC\06DF-\06E4\06E7-\06E8\06EA-\06ED\0897-\089F\08CA-\08E1\08E3-\08FF\+0102E0\+010EFA-\+010EFF]',
   '',
   'g'
 ));
