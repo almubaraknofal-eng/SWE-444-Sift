@@ -42,13 +42,22 @@ test("a recent running run blocks the bank; a stale one does not", () => {
   assert.equal(isBankDue(running(STALE_RUNNING_MS), NOW).reason, "stale_running_run");
 });
 
-test("the job crawls only due banks, in order, and survives one failing", async () => {
+const done = {
+  status: "completed",
+  runId: "run",
+  pagesFetched: 3,
+  candidatesFound: 1,
+  requestsCreated: 1,
+  errorCount: 0,
+} as const;
+
+test("the job crawls only due banks, longest-waiting first, and survives one failing", async () => {
   const log = createMemoryLogger();
   const crawled: string[] = [];
   const crawl: CrawlForBank = async (b) => {
     crawled.push(b.slug);
     if (b.slug === "beta") throw new Error("boom");
-    return { status: "completed", pagesFetched: 3, cardsFound: 1 };
+    return done;
   };
   const banks = [
     bank({ slug: "alpha" }),
@@ -56,7 +65,12 @@ test("the job crawls only due banks, in order, and survives one failing", async 
     bank({ slug: "gamma", lastRun: { startedAt: NOW, status: "succeeded" } }),
     bank({ slug: "delta" }),
   ];
-  const job = createCrawlJob({ loadBanks: async () => banks, crawl, now: () => NOW });
+  const job = createCrawlJob({
+    loadBanks: async () => banks,
+    crawl,
+    now: () => NOW,
+    maxBanksPerTick: 10,
+  });
   await job({ signal: new AbortController().signal, reason: "test", log });
 
   assert.deepEqual(crawled, ["alpha", "beta", "delta"]);
@@ -76,11 +90,40 @@ test("the job stops between banks once shutdown is requested", async () => {
     loadBanks: async () => [bank({ slug: "alpha" }), bank({ slug: "beta" })],
     crawl,
     now: () => NOW,
+    maxBanksPerTick: 10,
   });
   const log = createMemoryLogger();
   await job({ signal: controller.signal, reason: "test", log });
   assert.deepEqual(crawled, ["alpha"]);
   assert.ok(log.lines.some((l) => l.event === "banks.aborted"));
+});
+
+test("banks due together are staggered: one per tick, longest-waiting first", async () => {
+  const daysAgo = (d: number) => ({
+    startedAt: new Date(NOW.getTime() - d * 86_400_000),
+    status: "succeeded" as const,
+  });
+  const banks = [
+    bank({ slug: "alpha", lastRun: daysAgo(8) }),
+    bank({ slug: "beta", lastRun: daysAgo(10) }),
+    bank({ slug: "gamma", lastRun: null }),
+  ];
+  const ticks: string[][] = [];
+  for (let tick = 0; tick < 3; tick++) {
+    const crawled: string[] = [];
+    const job = createCrawlJob({
+      loadBanks: async () => banks,
+      crawl: async (b) => {
+        crawled.push(b.slug);
+        b.lastRun = { startedAt: NOW, status: "succeeded" };
+        return done;
+      },
+      now: () => NOW,
+    });
+    await job({ signal: new AbortController().signal, reason: "test", log: createMemoryLogger() });
+    ticks.push(crawled);
+  }
+  assert.deepEqual(ticks, [["gamma"], ["beta"], ["alpha"]]);
 });
 
 test("the smoke job heartbeats and completes, or stops when aborted", async () => {

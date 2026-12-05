@@ -34,6 +34,8 @@ export interface PendingPayload {
   missingFields: string[];
   /** The page text the model read, so the administrator can check it (S-30, S-32). */
   pageText: string;
+  /** Other URLs that led to the same page in the same crawl run (S-43). */
+  duplicateUrls?: string[];
   /** The administrator's per-field decisions so far (S-30). Saved as they go. */
   review?: ReviewState;
 }
@@ -51,6 +53,7 @@ export function pendingPayload(input: {
   raw: string;
   validation: ExtractionValidation;
   pageText: string;
+  duplicateUrls?: string[];
 }): PendingPayload {
   const { validation } = input;
   return {
@@ -63,6 +66,7 @@ export function pendingPayload(input: {
     salvaged: validation.ok ? null : salvageDraft(input.raw, input.language),
     missingFields: validation.ok ? validation.missingFields : [],
     pageText: input.pageText,
+    ...(input.duplicateUrls?.length ? { duplicateUrls: input.duplicateUrls } : {}),
   };
 }
 
