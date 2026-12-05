@@ -13,6 +13,8 @@ export interface WorkerConfig {
   smokeMinutes: number | null;
   /** How long a shutdown waits for the running job before giving up, in ms. */
   shutdownGraceMs: number;
+  /** Banks crawled per tick at most, so banks due together are staggered (S-48). */
+  maxBanksPerTick: number;
 }
 
 export const DEFAULT_CRON = "0 * * * *";
@@ -49,5 +51,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     runOnStart: flag(env.INGEST_RUN_ON_START, false),
     smokeMinutes: positiveNumber("INGEST_SMOKE_MINUTES", env.INGEST_SMOKE_MINUTES),
     shutdownGraceMs,
+    maxBanksPerTick:
+      positiveNumber("INGEST_MAX_BANKS_PER_TICK", env.INGEST_MAX_BANKS_PER_TICK) ?? 1,
   };
 }

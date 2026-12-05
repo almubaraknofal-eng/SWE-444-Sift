@@ -8,7 +8,10 @@
 export { checkBrowser, launchBrowser, type BrowserCheckResult } from "./browser.js";
 export { readConfig, type WorkerConfig } from "./config.js";
 export {
-  runCrawlForBank,
+  collapseCandidates,
+  createBankCrawler,
+  pageKey,
+  type BankCrawlerDeps,
   type BankToCrawl,
   type CrawlContext,
   type CrawlForBank,

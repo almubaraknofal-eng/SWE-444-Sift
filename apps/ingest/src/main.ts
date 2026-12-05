@@ -11,10 +11,15 @@
  * It never runs migrations: the web deploy (.github/workflows/deploy.yml) owns `prisma migrate`.
  */
 import { Cron } from "croner";
-import { prisma } from "@sift/db";
+import { finishCrawlRun, prisma, saveDiscoveryCandidates, startCrawlRun } from "@sift/db";
 import { checkBrowser } from "./browser.js";
 import { readConfig, type WorkerConfig } from "./config.js";
-import { runCrawlForBank } from "./crawl.js";
+import { createBankCrawler } from "./crawl.js";
+import { createExtractor } from "./extract/extractor.js";
+import { modelClientFromEnv } from "./extract/openai-compatible.js";
+import { extractAndRecord } from "./extract/record.js";
+import { CRAWLER_USER_AGENT, crawlBank } from "./polite-crawler.js";
+import { createPlaywrightRenderer } from "./render.js";
 import { createCrawlJob, loadActiveBanks } from "./crawl-job.js";
 import { createLogger, errorFields, type Logger } from "./log.js";
 import { createJobRunner, type Job } from "./runner.js";
@@ -59,9 +64,24 @@ async function main(): Promise<void> {
   }
   const once = process.argv.includes("--once");
 
+  // Extraction is off until EXTRACTOR_BASE_URL and EXTRACTOR_MODEL are set (SFT-61): the
+  // worker then still crawls, discovers and records runs, but creates no pending requests.
+  const modelClient = modelClientFromEnv();
+  const extractor = modelClient ? createExtractor(modelClient) : null;
+  const crawlForBank = createBankCrawler({
+    startRun: (bankId, trigger) => startCrawlRun(bankId, trigger),
+    finishRun: (runId, result) => finishCrawlRun(runId, result),
+    crawl: crawlBank,
+    saveDiscovery: (runId, decisions) => saveDiscoveryCandidates(runId, decisions),
+    extractor,
+    record: async (page, using, { bankId, runId, signal }) =>
+      (await extractAndRecord(page, using, { bankId, crawlRunId: runId, signal })).recorded,
+    renderer: () => createPlaywrightRenderer({ userAgent: CRAWLER_USER_AGENT }),
+  });
   const crawlJob = createCrawlJob({
     loadBanks: () => loadActiveBanks(prisma),
-    crawl: runCrawlForBank,
+    crawl: crawlForBank,
+    maxBanksPerTick: config.maxBanksPerTick,
   });
   const runner = createJobRunner(crawlJob, log);
 
@@ -100,6 +120,8 @@ async function main(): Promise<void> {
     timezone: "UTC",
     nextRun: cron.nextRun()?.toISOString() ?? null,
     runOnStart: config.runOnStart,
+    maxBanksPerTick: config.maxBanksPerTick,
+    extractor: extractor?.id ?? "off",
     smokeMinutes: config.smokeMinutes,
     shutdownGraceMs: config.shutdownGraceMs,
     node: process.version,

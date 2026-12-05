@@ -63,18 +63,40 @@ export interface CrawlJobDeps {
   loadBanks: () => Promise<BankToCrawl[]>;
   crawl: CrawlForBank;
   now?: () => Date;
+  /**
+   * Banks crawled per tick at most (S-48: staggered). With an hourly tick and the default of 1,
+   * banks that fall due together are spread an hour apart, and each keeps its own weekly slot.
+   */
+  maxBanksPerTick?: number;
 }
 
-export function createCrawlJob({ loadBanks, crawl, now = () => new Date() }: CrawlJobDeps): Job {
+export const DEFAULT_MAX_BANKS_PER_TICK = 1;
+
+/** Longest-waiting first: never crawled, then the oldest last run. */
+function waitingLongest(a: BankToCrawl, b: BankToCrawl): number {
+  const at = (bank: BankToCrawl) => bank.lastRun?.startedAt.getTime() ?? -Infinity;
+  return at(a) - at(b) || a.slug.localeCompare(b.slug);
+}
+
+export function createCrawlJob({
+  loadBanks,
+  crawl,
+  now = () => new Date(),
+  maxBanksPerTick = DEFAULT_MAX_BANKS_PER_TICK,
+}: CrawlJobDeps): Job {
   return async ({ signal, log }) => {
     const banks = await loadBanks();
     const checkedAt = now();
     const decisions = banks.map((bank) => ({ bank, decision: isBankDue(bank, checkedAt) }));
-    const due = decisions.filter((d) => d.decision.due);
+    const due = decisions
+      .filter((d) => d.decision.due)
+      .sort((a, b) => waitingLongest(a.bank, b.bank))
+      .slice(0, Math.max(1, maxBanksPerTick));
     log.info("Checked which banks are due", {
       event: "banks.checked",
       active: banks.length,
-      due: due.length,
+      due: decisions.filter((d) => d.decision.due).length,
+      thisTick: due.map((d) => d.bank.slug),
       banks: decisions.map((d) => ({ slug: d.bank.slug, ...d.decision })),
     });
 

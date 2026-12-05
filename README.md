@@ -33,6 +33,8 @@ That's the whole setup. If `pnpm build` passes on a fresh clone, your environmen
 
 Run `pnpm check` before you open a pull request.
 
+**Scheduled re-checks (SFT-70).** See [`docs/scheduled-jobs.md`](docs/scheduled-jobs.md) for how the worker's cron decides which banks are due, staggers them and never runs two crawls of one bank.
+
 **Card extraction (SFT-56).** The provider decision and budget are in [`docs/ai-provider.md`](docs/ai-provider.md), and how structured output works is in [`docs/llm-structured-output.md`](docs/llm-structured-output.md). Zod is covered in [`docs/zod-learning.md`](docs/zod-learning.md).
 
 **Vitest unit testing (SFT-83).** Add a fixture-backed normalisation test and run it locally. [Vitest learning guide](docs/vitest-learning.md)

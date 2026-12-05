@@ -56,4 +56,14 @@ export {
   type RecordExtractionResult,
 } from "./pending-requests.js";
 
+export {
+  finishCrawlRun,
+  MAX_RECORDED_ERRORS,
+  STALE_RUN_MS,
+  startCrawlRun,
+  type CrawlRunError,
+  type FinishCrawlRun,
+  type StartCrawlRunResult,
+} from "./crawl-runs.js";
+
 export * from "@prisma/client";
