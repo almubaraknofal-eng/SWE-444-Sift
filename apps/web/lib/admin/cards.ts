@@ -1,7 +1,9 @@
 import "server-only";
 import { Prisma, prisma, type Locale } from "@sift/db";
 import {
+  canonicalCardUrl,
   isOfficialSourceUrl,
+  normaliseCardName,
   normalizeSourceUrl,
   type CardFormErrors,
   type CardFormInput,
@@ -102,11 +104,6 @@ export async function loadCardForm(
   };
 }
 
-/** The identity key a card is matched on: its normalised English name. */
-export function normaliseCardName(name: string) {
-  return name.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
-}
-
 export interface SaveCardOptions {
   /** A new card from a pending request keeps the request's own source row (S-31). */
   sourceId?: string;
@@ -130,7 +127,7 @@ export async function saveCard(
 ): Promise<SaveCardResult> {
   const sourceUrl = normalizeSourceUrl(values.sourceUrl);
   if (!sourceUrl) return { ok: false, errors: { sourceUrl: "invalidUrl" } };
-  const canonicalUrl = sourceUrl.split("#")[0] ?? sourceUrl;
+  const canonicalUrl = canonicalCardUrl(new URL(sourceUrl));
 
   const bank = await prisma.bank.findUnique({
     where: { id: values.bankId },
@@ -149,7 +146,6 @@ export async function saveCard(
   const now = new Date();
   const cardData = {
     bankId: bank.id,
-    canonicalUrl,
     normalisedName: normaliseCardName(values.text.en.name),
     rewardType: values.rewardType,
     network: values.network,
@@ -164,13 +160,24 @@ export async function saveCard(
     const id = await prisma.$transaction(async (tx) => {
       let id = cardId;
       if (id) {
-        const existing = await tx.card.findUnique({ where: { id }, select: { sourceId: true } });
+        const existing = await tx.card.findUnique({
+          where: { id },
+          select: { bankId: true, sourceId: true, source: { select: { url: true } } },
+        });
         if (!existing) throw new Error("Card not found");
         await tx.source.update({
           where: { id: existing.sourceId },
           data: { bankId: bank.id, url: sourceUrl, sourceType: sourceTypeOf(sourceUrl) },
         });
-        await tx.card.update({ where: { id }, data: cardData });
+        await tx.card.update({
+          where: { id },
+          data: {
+            ...cardData,
+            ...(existing.bankId !== bank.id || existing.source.url !== sourceUrl
+              ? { canonicalUrl }
+              : {}),
+          },
+        });
       } else {
         const sourceId =
           options.sourceId ??
@@ -185,7 +192,7 @@ export async function saveCard(
             })
           ).id;
         const created = await tx.card.create({
-          data: { ...cardData, sourceId, status: publish ? "published" : "draft" },
+          data: { ...cardData, canonicalUrl, sourceId, status: publish ? "published" : "draft" },
         });
         id = created.id;
       }

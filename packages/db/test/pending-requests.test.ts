@@ -80,6 +80,80 @@ test("pending requests", { skip }, async (t) => {
   const later = (hours: number) => new Date(t0.getTime() + hours * 3_600_000);
 
   try {
+    await t.test(
+      "a published identity queues only real changes, linked to the same card",
+      async () => {
+        const canonical = url("/published");
+        const source = await db.source.create({
+          data: { bankId: bankA.id, url: canonical, sourceType: "html", fetchedAt: t0 },
+        });
+        const card = await db.card.create({
+          data: {
+            bankId: bankA.id,
+            sourceId: source.id,
+            canonicalUrl: canonical,
+            normalisedName: "test gold",
+            network: "visa",
+            rewardType: "cashback",
+            status: "published",
+            verifiedAt: t0,
+            translations: { create: { locale: "en", name: "Test Gold" } },
+            fee: { create: { annualFee: 100 } },
+          },
+        });
+        const record = (raw: string, pageUrl: string) =>
+          recordExtraction(
+            {
+              bankId: bankA.id,
+              crawlRunId: run.id,
+              url: pageUrl,
+              pageContent: raw,
+              payload: payload(raw, t0),
+              validationErrors: raw === "invalid" ? ["Invalid response"] : null,
+              now: t0,
+            },
+            db,
+          );
+        assert.deepEqual(await record(draftJson, `${canonical}?utm_source=repeat`), {
+          recorded: false,
+          reason: "unchanged",
+          cardId: card.id,
+        });
+        const updated = draftJson.replace('"annualFee":100', '"annualFee":150');
+        const result = await record(updated, `${canonical}?utm_source=changed`);
+        assert.ok(result.recorded);
+        const row = await findPendingRequest(result.id, db);
+        assert.equal(row?.kind, "field_change");
+        assert.equal(row?.cardId, card.id);
+        assert.equal(row?.status, "pending");
+        assert.equal(row?.crawlRun?.id, run.id);
+        assert.equal(row?.source.url, `${canonical}?utm_source=changed`);
+        assert.equal(row?.payload.draft?.fees.annualFee, 150);
+        assert.deepEqual(await record(updated, canonical), {
+          recorded: false,
+          reason: "already_pending",
+          id: result.id,
+        });
+        assert.equal(await db.pendingRequest.count({ where: { bankId: bankA.id } }), 1);
+        assert.equal(await db.card.count({ where: { bankId: bankA.id } }), 1);
+        assert.equal(
+          (await db.fee.findUniqueOrThrow({ where: { cardId: card.id } })).annualFee?.toNumber(),
+          100,
+        );
+        assert.ok(
+          await rejectPendingRequest(result.id, { userId: reviewer.id, reason: "Check again" }, db),
+        );
+        const failed = await record("invalid", canonical);
+        assert.ok(failed.recorded);
+        const failedRow = await findPendingRequest(failed.id, db);
+        assert.equal(failedRow?.status, "failed_validation");
+        assert.equal(failedRow?.kind, "field_change");
+        assert.equal(failedRow?.cardId, card.id);
+        await db.pendingRequest.deleteMany({ where: { cardId: card.id } });
+        await db.card.delete({ where: { id: card.id } });
+      },
+    );
+
     await t.test("a valid extraction is pending and is not a card", async () => {
       const result = await recordExtraction(
         {

@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import { canonicalCardUrl } from "@sift/schema";
 import { needsRendering, type PageRenderer, type RenderDecision } from "./render.js";
 import { parseRobots, robotsAllows, type RobotsPolicy } from "./robots.js";
 import { sitemapIndexLocations, sitemapKind } from "./sitemap.js";
@@ -191,11 +192,7 @@ export function canonicalUrl(raw: string, base?: string): string | null {
     if (!url.hostname || /^(localhost|.*\.localhost)$/.test(url.hostname)) return null;
     if (/^(?:\d+\.){3}\d+$/.test(url.hostname) || url.hostname.includes(":")) return null;
     if (/javascript:/i.test(url.pathname)) return null;
-    url.hash = "";
-    for (const key of [...url.searchParams.keys()]) {
-      if (/^(utm_|gclid$|fbclid$|msclkid$)/i.test(key)) url.searchParams.delete(key);
-    }
-    return url.toString();
+    return canonicalCardUrl(url);
   } catch {
     return null;
   }

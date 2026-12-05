@@ -119,6 +119,7 @@ export default async function ReviewRequestPage({
         <span className="self-start rounded-sm border border-line px-2 py-1 text-label">
           {copy.status[request.status as keyof typeof copy.status] ?? request.status}
         </span>
+        {open && request.kind === "field_change" && <p>{r.fieldChangePending}</p>}
       </div>
       {query.saved && (
         <p role="status" className="rounded-md border border-line bg-white p-4 text-start">
@@ -306,9 +307,11 @@ export default async function ReviewRequestPage({
                   <button type="submit" name="intent" value="save" className={secondaryButton}>
                     {r.saveProgress}
                   </button>
-                  <button type="submit" name="intent" value="continue" className={primaryButton}>
-                    {r.continue}
-                  </button>
+                  {request.kind === "new_card" && (
+                    <button type="submit" name="intent" value="continue" className={primaryButton}>
+                      {r.continue}
+                    </button>
+                  )}
                 </div>
               )}
             </form>
@@ -335,7 +338,7 @@ export default async function ReviewRequestPage({
                   {payload.raw}
                 </pre>
               </details>
-              {open && (
+              {open && request.kind === "new_card" && (
                 <Link
                   className={`${primaryButton} self-start`}
                   href={`/${locale}/admin/requests/${request.id}/approve`}

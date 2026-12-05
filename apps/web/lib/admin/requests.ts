@@ -87,6 +87,8 @@ export async function approvePendingRequest(
   reviewer: { userId: string },
   publish: boolean,
 ): Promise<ApproveResult> {
+  // SFT-72 will review and apply field changes to the linked card.
+  if (request.kind !== "new_card") return { ok: false, refused: "closed" };
   const sourceUrl = request.source?.url?.trim();
   if (!sourceUrl) return { ok: false, refused: "noSource" };
   if (request.status !== "pending" && request.status !== "failed_validation")
