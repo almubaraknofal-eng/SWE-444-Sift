@@ -90,6 +90,9 @@ export function pageText(html: string): string {
   const text = html
     .replace(/<(script|style|noscript|template|svg|iframe)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
+    // The source's own line breaks are layout, not structure: a table row is often written
+    // across several lines. Lines come only from the block tags below.
+    .replace(/\s+/g, " ")
     .replace(/<\/(td|th)\s*>/gi, " | ")
     .replace(/<(br|hr)\b[^>]*>/gi, "\n")
     .replace(
