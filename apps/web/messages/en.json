@@ -252,6 +252,43 @@
     "cardsNav": "Cards",
     "requestsNav": "Requests",
     "banksNav": "Banks",
+    "crawlRunsNav": "Crawl runs",
+    "crawlRuns": {
+      "heading": "Crawl runs",
+      "empty": "No crawl runs have been recorded.",
+      "inspect": "Inspect run",
+      "back": "All crawl runs",
+      "detail": "Crawl run details",
+      "started": "Started",
+      "finished": "Finished",
+      "noFinish": "No finish time recorded",
+      "status": {
+        "running": "Running",
+        "succeeded": "Succeeded",
+        "failed": "Failed",
+        "aborted_guard": "Aborted by guard"
+      },
+      "metrics": {
+        "pagesFetched": "Pages visited",
+        "candidatesFound": "Candidates found",
+        "requestsCreated": "Requests created",
+        "errorCount": "Error count"
+      },
+      "errors": "Recorded errors",
+      "runError": "Run-level error",
+      "noErrors": "No URL-specific errors were recorded.",
+      "partialErrors": "Showing {shown} of {total} recorded URL errors.",
+      "comparison": "Comparison with the previous successful run",
+      "noPrevious": "This bank has no earlier successful run.",
+      "metric": "Statistic",
+      "current": "This run",
+      "previous": "Previous run",
+      "difference": "Difference",
+      "pagination": "Crawl run pages",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "pageStatus": "Page {page} of {total}"
+    },
     "identityNav": "Card URL matches",
     "identity": {
       "heading": "Possible card URL matches",

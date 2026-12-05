@@ -6,6 +6,75 @@
 import type { CrawlTrigger, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "./client.js";
 
+type Db = PrismaClient | Prisma.TransactionClient;
+
+const runStats = {
+  pagesFetched: true,
+  candidatesFound: true,
+  requestsCreated: true,
+  errorCount: true,
+} satisfies Prisma.CrawlRunSelect;
+
+const runSummary = {
+  ...runStats,
+  id: true,
+  bankId: true,
+  bank: { select: { nameAr: true, nameEn: true } },
+  status: true,
+  startedAt: true,
+  finishedAt: true,
+} satisfies Prisma.CrawlRunSelect;
+
+const newestFirst: Prisma.CrawlRunOrderByWithRelationInput[] = [
+  { startedAt: "desc" },
+  { id: "desc" },
+];
+
+export function countCrawlRuns(db: Db = prisma) {
+  return db.crawlRun.count();
+}
+
+/** Keep detailed error payloads off the paginated history query. */
+export function listCrawlRuns(window: { offset: number; limit: number }, db: Db = prisma) {
+  return db.crawlRun.findMany({
+    select: runSummary,
+    orderBy: newestFirst,
+    skip: window.offset,
+    take: window.limit,
+  });
+}
+
+export type CrawlRunSummary = Awaited<ReturnType<typeof listCrawlRuns>>[number];
+
+export async function findCrawlRunRecord(id: string, db: Db = prisma) {
+  const row = await db.crawlRun.findUnique({
+    where: { id },
+    select: { ...runSummary, error: true, errors: true },
+  });
+  if (!row) return null;
+  const previous = await db.crawlRun.findFirst({
+    where: { bankId: row.bankId, status: "succeeded", startedAt: { lt: row.startedAt } },
+    orderBy: newestFirst,
+    select: { ...runStats, id: true, startedAt: true },
+  });
+  return { ...row, errors: readCrawlRunErrors(row.errors), previous };
+}
+
+function readCrawlRunErrors(value: Prisma.JsonValue): CrawlRunError[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) =>
+    entry &&
+    typeof entry === "object" &&
+    !Array.isArray(entry) &&
+    typeof entry.url === "string" &&
+    entry.url.trim() &&
+    typeof entry.detail === "string" &&
+    entry.detail.trim()
+      ? [{ url: entry.url, detail: entry.detail }]
+      : [],
+  );
+}
+
 /** A run still `running` after this long belongs to a worker that died. */
 export const STALE_RUN_MS = 6 * 60 * 60 * 1000;
 /** Errors kept per run; `errorCount` keeps the full count. */

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { confirmCardUrlMatch } from "../src/card-identity.js";
+import { finishCrawlRun } from "../src/crawl-runs.js";
 import { findDiscoveryCandidates, saveDiscoveryCandidates } from "../src/discovery.js";
 
 test(
@@ -29,6 +30,18 @@ test(
     async function crawl(bankId: string, ...records: ReturnType<typeof candidate>[]) {
       const run = await db.crawlRun.create({ data: { bankId, trigger: "manual" } });
       await saveDiscoveryCandidates(run.id, records, db);
+      await finishCrawlRun(
+        run.id,
+        {
+          status: "succeeded",
+          pagesFetched: records.length,
+          candidatesFound: records.length,
+          cardsFound: records.length,
+          requestsCreated: 0,
+          errors: [],
+        },
+        db,
+      );
       return findDiscoveryCandidates(run.id, {}, db);
     }
 

@@ -58,11 +58,15 @@ export {
 } from "./pending-requests.js";
 
 export {
+  countCrawlRuns,
+  findCrawlRunRecord,
   finishCrawlRun,
+  listCrawlRuns,
   MAX_RECORDED_ERRORS,
   STALE_RUN_MS,
   startCrawlRun,
   type CrawlRunError,
+  type CrawlRunSummary,
   type FinishCrawlRun,
   type StartCrawlRunResult,
 } from "./crawl-runs.js";

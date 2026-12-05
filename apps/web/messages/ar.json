@@ -252,6 +252,43 @@
     "cardsNav": "البطاقات",
     "requestsNav": "الطلبات",
     "banksNav": "البنوك",
+    "crawlRunsNav": "عمليات الزحف",
+    "crawlRuns": {
+      "heading": "عمليات الزحف",
+      "empty": "لم تُسجّل أي عمليات زحف.",
+      "inspect": "عرض تفاصيل العملية",
+      "back": "جميع عمليات الزحف",
+      "detail": "تفاصيل عملية الزحف",
+      "started": "وقت البدء",
+      "finished": "وقت الانتهاء",
+      "noFinish": "لم يُسجّل وقت الانتهاء",
+      "status": {
+        "running": "قيد التنفيذ",
+        "succeeded": "ناجحة",
+        "failed": "فاشلة",
+        "aborted_guard": "أوقفتها آلية الحماية"
+      },
+      "metrics": {
+        "pagesFetched": "الصفحات المزارة",
+        "candidatesFound": "الصفحات المرشحة",
+        "requestsCreated": "الطلبات المنشأة",
+        "errorCount": "عدد الأخطاء"
+      },
+      "errors": "الأخطاء المسجّلة",
+      "runError": "خطأ على مستوى العملية",
+      "noErrors": "لم تُسجّل أخطاء مرتبطة بروابط محددة.",
+      "partialErrors": "يُعرض {shown} من أصل {total} من أخطاء الروابط المسجّلة.",
+      "comparison": "المقارنة بآخر عملية زحف ناجحة",
+      "noPrevious": "لا توجد عملية زحف ناجحة سابقة لهذا البنك.",
+      "metric": "الإحصاء",
+      "current": "هذه العملية",
+      "previous": "العملية السابقة",
+      "difference": "الفرق",
+      "pagination": "صفحات عمليات الزحف",
+      "previousPage": "الصفحة السابقة",
+      "nextPage": "الصفحة التالية",
+      "pageStatus": "صفحة {page} من {total}"
+    },
     "identityNav": "مطابقة روابط البطاقات",
     "identity": {
       "heading": "مطابقات محتملة لروابط البطاقات",
