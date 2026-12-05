@@ -80,10 +80,10 @@ jobs:
       # SFT-47: the catalogue's search, filters, sort and paging in SQL must agree with the reference
       # implementation on a few hundred synthetic cards, and every filter and sort must be answerable
       # through an index. Needs real PostgreSQL (ICU collations), so it runs here. Writes roll back.
-      - name: Catalogue database checks (isolated PostgreSQL; test writes roll back)
+      - name: Catalogue and review database checks (isolated PostgreSQL; test data removed)
         run: |
           pnpm --filter @sift/schema --filter @sift/db build
-          pnpm --filter @sift/web exec vitest run lib/catalogue-db.test.ts
+          pnpm --filter @sift/web exec vitest run lib/catalogue-db.test.ts lib/admin/requests-db.test.ts
         env:
           SIFT_TEST_DATABASE: "1"
 

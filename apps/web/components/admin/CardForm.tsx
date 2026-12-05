@@ -124,7 +124,13 @@ export function CardForm({ locale, copy, tierCopy, banks, initial, action }: Pro
             <Select
               id="rewardType"
               value={card.rewardType}
-              options={CARD_REWARD_TYPES.map((v) => [v, tierCopy.reward[v]])}
+              options={[
+                // Blank only when a reviewer rejected the extracted value: they must choose one.
+                ...((card.rewardType as string) === ""
+                  ? [["", copy.chooseRewardType] as const]
+                  : []),
+                ...CARD_REWARD_TYPES.map((v) => [v, tierCopy.reward[v]] as const),
+              ]}
               onChange={(rewardType) => set({ rewardType: rewardType as Tier["rewardType"] })}
             />
           </Field>
