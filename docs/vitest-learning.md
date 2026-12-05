@@ -40,3 +40,9 @@ The extraction normaliser and diff are still pending. The card form preserves th
 | Dining cashback changes from 1% to 1.5%. Fuel stays at 2%. | Exactly one change naming the dining rate, old 1, new 1.5. |
 
 JSON numbers `1.5` and `1.50` are already identical after parsing. Preserve the original spellings if the extraction contract accepts text. Once the rounding precision is defined, test distinct numbers that round to the same rate. Write expected changes as literals so a bug in the comparator cannot generate its own passing expectation. [SFT-71 acceptance criteria](https://linear.app/swe444sift/issue/SFT-71/s-50-normalise-canonically-before-diffing)
+
+## The harness (SFT-76)
+
+- `pnpm test` at the root first runs `scripts/check-test-wiring.mjs`, which fails if any package under `apps/` or `packages/` has a `*.test.*` file but no `test` script. Then it runs every package's own `test` script. CI runs exactly this, so a test file added anywhere runs in CI or the build goes red.
+- Runners per package: `apps/web`, `packages/schema` and `packages/db/unit` use Vitest. `packages/db/test` (PostgreSQL) and `apps/ingest` keep `node --test`. Both run under `pnpm test`.
+- Extraction, normalisation and diff tests live in `packages/schema` and use stored fixtures. Load one with `loadExtractionFixture(name)` from `packages/schema/test/extraction-fixtures.ts`. The files are in `packages/schema/test/fixtures/extractions/`, and the README there explains naming. In this package the setup file `test/no-network.ts` makes any `fetch` fail the test, so a live model or bank call cannot slip in.
