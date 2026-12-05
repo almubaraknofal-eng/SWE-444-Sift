@@ -33,6 +33,8 @@ That's the whole setup. If `pnpm build` passes on a fresh clone, your environmen
 
 Run `pnpm check` before you open a pull request.
 
+**Vitest unit testing (SFT-83).** Add a fixture-backed normalisation test and run it locally. [Vitest learning guide](docs/vitest-learning.md)
+
 **Deployment.** Pull requests get a Vercel preview, and merges to `main` deploy to production, in both cases only after the `ci` workflow passes in GitHub Actions. The ingestion worker runs separately on Railway, built from `apps/ingest/Dockerfile` (Playwright browsers included), and redeploys only when its own code or the shared packages change. Setup, environment variables, rollback and verification for both: [`docs/deploy.md`](docs/deploy.md).
 
 **Authentication learning (SFT-41).** Local Auth.js demonstration, session revocation design,
@@ -73,7 +75,7 @@ sft-6-postgres-prisma
 
 **Secrets.** Database URLs, AI keys and email keys go in `.env` (git-ignored) and in the hosting platform's environment settings. Never commit them. When a package needs a new variable, add it with a dummy value to that package's `.env.example`.
 
-**Bilingual and RTL from day one.** Every user-facing string exists in Arabic and English. Use logical CSS properties (`ps-`, `pe-`, `ms-`, `me-`, `start-`, `end-`) — never `left` / `right` — and check every screen in Arabic at phone width before opening a pull request. What mirrors, the bidi traps with numbers and mixed text, and how to check a screen: [`docs/rtl.md`](docs/rtl.md).
+**Bilingual and RTL from day one.** Every user-facing string exists in Arabic and English. Use logical CSS properties (`ps-`, `pe-`, `ms-`, `me-`, `start-`, `end-`) — never `left` / `right` — and check every screen in Arabic at phone width before opening a pull request. What mirrors, the bidi traps with numbers and mixed text, and how to check a screen: [`docs/rtl.md`](docs/rtl.md). Accessibility (keyboard, screen readers, contrast) and how it is checked: [`docs/accessibility.md`](docs/accessibility.md).
 
 ## Lanes and contracts
 

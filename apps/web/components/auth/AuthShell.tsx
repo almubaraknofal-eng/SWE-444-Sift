@@ -87,7 +87,7 @@ export function AuthShell({
           <h1 id="auth-heading" className="mt-2 text-title font-bold text-graphite">
             {title}
           </h1>
-          <p className="mt-3 text-body text-platinum-deep">{description}</p>
+          {description && <p className="mt-3 text-body text-platinum-deep">{description}</p>}
           <div className="mt-7">{children}</div>
           {showCatalogueLink && (
             <div className="mt-7 border-t border-line pt-5 text-sm">

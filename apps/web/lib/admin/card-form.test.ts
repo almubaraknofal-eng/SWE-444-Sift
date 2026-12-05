@@ -105,6 +105,20 @@ describe("parseCardForm", () => {
     });
   });
 
+  it.each([
+    ["1.5", 1.5],
+    [" 1.50 ", 1.5],
+    ["1.05", 1.05],
+  ] as const)("reads the submitted rate %j as %s percent", (rate, expected) => {
+    const card = validCard();
+    card.tiers = [{ ...emptyTier(), rate, condition: { ar: "على المشتريات", en: "On purchases" } }];
+
+    expect(parseCardForm(card)).toMatchObject({
+      ok: true,
+      values: { tiers: [{ rate: expected, rateUnit: "percent" }] },
+    });
+  });
+
   it("keeps tiers in the order given", () => {
     const card = validCard();
     card.tiers = [1, 2, 3].map((n) => ({

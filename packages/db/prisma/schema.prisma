@@ -139,6 +139,23 @@ enum CrawlTrigger {
   @@map("crawl_trigger")
 }
 
+/// Which card-page discovery stage found (or, for ai, decided) a URL (SFT-50).
+enum DiscoveryStage {
+  sitemap
+  heuristic
+  ai
+
+  @@map("discovery_stage")
+}
+
+enum DiscoveryDecision {
+  candidate
+  rejected
+  pending
+
+  @@map("discovery_decision")
+}
+
 // ─── Banks and their sources ────────────────────────────────────────────────
 
 model Bank {
@@ -378,6 +395,9 @@ model User {
   /// Daily digest of changes to shortlisted cards (S-54, S-55). Opt-in.
   digestOptIn      Boolean   @default(false) @map("digest_opt_in")
   unsubscribeToken String    @unique @default(cuid()) @map("unsubscribe_token")
+  /// Set when the email provider reports a hard bounce or a spam complaint (T-15, S-53).
+  /// While set, no email is sent to this address; a bounce also clears email_verified.
+  emailBouncedAt   DateTime? @map("email_bounced_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
@@ -385,6 +405,7 @@ model User {
   sessions        Session[]
   shortlists      Shortlist[]
   reviewedRequest PendingRequest[]
+  digestSends     DigestSend[]
 
   @@index([role])
   @@map("user")
@@ -465,12 +486,38 @@ model CrawlRun {
   cardsFound   Int            @default(0) @map("cards_found")
   error        String?
 
-  bank            Bank             @relation(fields: [bankId], references: [id], onDelete: Restrict)
-  pendingRequests PendingRequest[]
+  bank                Bank                 @relation(fields: [bankId], references: [id], onDelete: Restrict)
+  pendingRequests     PendingRequest[]
+  discoveryCandidates DiscoveryCandidate[]
 
   @@index([bankId, startedAt])
   @@index([status])
   @@map("crawl_run")
+}
+
+/// One URL that card-page discovery considered in a crawl run, and what it decided (SFT-50).
+/// The audit trail an admin reads to see which stage found each candidate. Never published.
+model DiscoveryCandidate {
+  id         String            @id @default(cuid())
+  crawlRunId String            @map("crawl_run_id")
+  url        String
+  stage      DiscoveryStage
+  decision   DiscoveryDecision
+  reason     String
+  /// 0–1, from the classifier (ai stage only). CHECK in the migration.
+  confidence Float?
+  /// The classifier's id, e.g. "deterministic-stub-v1" (ai stage only).
+  classifier String?
+  /// The sitemap file or the page the URL was seen on.
+  foundOn    String            @map("found_on")
+  linkText   String?           @map("link_text")
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  crawlRun CrawlRun @relation(fields: [crawlRunId], references: [id], onDelete: Cascade)
+
+  @@unique([crawlRunId, url])
+  @@index([crawlRunId, decision])
+  @@map("discovery_candidate")
 }
 
 /// Anything the pipeline proposes, held out of the public catalogue until an admin
@@ -529,4 +576,24 @@ model CardChange {
   @@index([pendingRequestId])
   @@index([notifiedAt])
   @@map("card_change")
+}
+
+/// One daily digest email (S-54). Unique per user and day, so a retried digest run can never
+/// send the same digest twice: the row is claimed before sending and kept once the send works.
+model DigestSend {
+  id                String    @id @default(cuid())
+  userId            String    @map("user_id")
+  /// The UTC calendar day this digest covers.
+  digestDate        DateTime  @map("digest_date") @db.Date
+  /// The card_change ids this email reported.
+  changeIds         String[]  @map("change_ids")
+  /// The provider's message id, once accepted.
+  providerMessageId String?   @map("provider_message_id")
+  sentAt            DateTime? @map("sent_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, digestDate])
+  @@map("digest_send")
 }

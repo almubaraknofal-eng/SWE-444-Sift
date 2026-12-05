@@ -66,6 +66,14 @@ function Links({ locale, copy, adminLabel }: Props) {
       {signedIn === true && (
         <Link
           className={`${textLink} inline-flex min-h-11 items-center`}
+          href={`/${locale}/shortlist`}
+        >
+          {copy.shortlist}
+        </Link>
+      )}
+      {signedIn === true && (
+        <Link
+          className={`${textLink} inline-flex min-h-11 items-center`}
           href={`/${locale}/account`}
         >
           {copy.account}
