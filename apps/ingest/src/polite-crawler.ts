@@ -34,6 +34,10 @@ export type CrawlEvent = {
     | "render_timeout";
   url: string;
   detail: string;
+  /** Follow-up fetches deliberately use depth zero. */
+  limit?: "depth" | "pages" | "sitemaps";
+  /** A link was seen in HTML, rather than a requested page being excluded. */
+  linked?: true;
 };
 export interface CrawledPage {
   url: string;
@@ -277,8 +281,13 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     pageCapHit: false,
     depthCapHit: false,
   };
-  const log = (type: CrawlEvent["type"], url: string, detail: string) => {
-    const event = { type, url, detail };
+  const log = (
+    type: CrawlEvent["type"],
+    url: string,
+    detail: string,
+    context?: Pick<CrawlEvent, "limit" | "linked">,
+  ) => {
+    const event: CrawlEvent = { type, url, detail, ...context };
     events.push(event);
     options.onEvent?.(event);
   };
@@ -419,10 +428,13 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
   log("robots", robotsUrl, robotsReply.status === 200 ? "Policy loaded" : "No policy published");
   // Sitemaps: those robots.txt lists, then /sitemap.xml. A sitemap index is expanded into its
   // child sitemaps (same host and robots rules), up to MAX_SITEMAP_FILES files in all.
-  const sitemapQueue = [...policy.sitemaps, "https://" + hostname + "/sitemap.xml"];
+  const defaultSitemap = "https://" + hostname + "/sitemap.xml";
+  const sitemapQueue = [
+    ...policy.sitemaps.map((url) => ({ url, optional: false })),
+    { url: defaultSitemap, optional: true },
+  ];
   const sitemapSeen = new Set<string>();
-  for (let index = 0; index < sitemapQueue.length; index++) {
-    const listed = sitemapQueue[index] ?? "";
+  for (const { url: listed, optional } of sitemapQueue) {
     const sitemapUrl = canonicalUrl(listed);
     if (!sitemapUrl || !inScope(sitemapUrl)) {
       log("excluded", listed, "Sitemap outside the approved HTTPS host");
@@ -430,19 +442,29 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     }
     if (sitemapSeen.has(sitemapUrl)) continue;
     if (sitemapSeen.size >= MAX_SITEMAP_FILES) {
-      log("cap", sitemapUrl, "Maximum " + MAX_SITEMAP_FILES + " sitemap files reached");
+      log("cap", sitemapUrl, "Maximum " + MAX_SITEMAP_FILES + " sitemap files reached", {
+        limit: "sitemaps",
+      });
       break;
     }
     sitemapSeen.add(sitemapUrl);
     const response = await request(sitemapUrl, policy);
-    if (!response || response.status !== 200) continue;
+    if (!response) continue;
+    if (response.status !== 200) {
+      if (!optional || ![404, 410].includes(response.status))
+        log("error", response.url, "Sitemap HTTP " + response.status);
+      continue;
+    }
     const kind = sitemapKind(response.body);
     if (!kind) {
       log("error", response.url, "Unusable sitemap: no <urlset> or <sitemapindex> root");
       continue;
     }
     sitemaps.push({ url: response.url, xml: response.body });
-    if (kind === "sitemapindex") sitemapQueue.push(...sitemapIndexLocations(response.body));
+    if (kind === "sitemapindex")
+      sitemapQueue.push(
+        ...sitemapIndexLocations(response.body).map((url) => ({ url, optional: false })),
+      );
   }
 
   const queue = seeds
@@ -457,7 +479,7 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     if (visited.has(item.url)) continue;
     if (attempts >= maxPages) {
       result.pageCapHit = true;
-      log("cap", item.url, "Maximum " + maxPages + " pages reached");
+      log("cap", item.url, "Maximum " + maxPages + " pages reached", { limit: "pages" });
       break;
     }
     visited.add(item.url);
@@ -487,14 +509,14 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
       if (!inScope(link.url) || queued.has(link.url) || visited.has(link.url)) continue;
       queued.add(link.url);
       if (!robotsAllows(policy, link.url)) {
-        log("excluded", link.url, "robots.txt disallowed");
+        log("excluded", link.url, "robots.txt disallowed", { linked: true });
         continue;
       }
       if (item.depth >= maxDepth) {
         // A followable link one level too deep: the depth cap, not the site, ended this branch.
         if (!result.depthCapHit) {
           result.depthCapHit = true;
-          log("cap", link.url, "Maximum link depth " + maxDepth + " reached");
+          log("cap", link.url, "Maximum link depth " + maxDepth + " reached", { limit: "depth" });
         }
         continue;
       }

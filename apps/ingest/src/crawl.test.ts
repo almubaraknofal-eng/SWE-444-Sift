@@ -82,7 +82,6 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}, suspectReason?: strin
           depthCapHit: false,
         };
       }
-      options.onEvent?.({ type: "error", url: `${HOST}/broken`, detail: "HTTP 500" });
       return {
         status: "completed",
         pages: [
@@ -113,8 +112,9 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}, suspectReason?: strin
       origin: "first_crawl",
     }),
     reconcile: async (input) => {
-      const status = suspectReason ? "aborted_guard" : "succeeded";
-      const error = suspectReason ? `Suspect run: ${suspectReason}` : null;
+      const reason = input.coverageIssue ?? suspectReason;
+      const status = reason ? "aborted_guard" : "succeeded";
+      const error = reason ? `Suspect run: ${reason}` : null;
       const { requestsCreated } = input.stats;
       finished.push({ ...input.stats, status, error });
       if (status === "succeeded") verified.push(...input.unchangedCardIds);
@@ -156,7 +156,121 @@ test("a run crawls, discovers, fetches sitemap-only candidates, records one requ
   assert.equal(run?.status, "succeeded");
   assert.equal(run?.candidatesFound, 2);
   assert.equal(run?.requestsCreated, 2);
-  assert.deepEqual(run?.errors, [{ url: `${HOST}/broken`, detail: "error: HTTP 500" }]);
+  assert.deepEqual(run?.errors, []);
+});
+
+test("deliberate follow-up depth zero and recovered retries preserve coverage", async () => {
+  const h = harness();
+  const crawl = h.deps.crawl;
+  h.deps.crawl = async (options) => {
+    const result = await crawl(options);
+    if (options.maxDepth === 0) {
+      result.depthCapHit = true;
+      result.events.push(
+        { type: "cap", limit: "depth", url: HOST, detail: "Maximum link depth 0 reached" },
+        { type: "excluded", linked: true, url: HOST, detail: "robots.txt disallowed" },
+      );
+    } else {
+      result.events.push({ type: "retry", url: HOST, detail: "HTTP 503" });
+    }
+    return result;
+  };
+  await createBankCrawler(h.deps)(bank, {
+    signal: new AbortController().signal,
+    log: createMemoryLogger(),
+  });
+  assert.equal(h.finished[0]?.status, "succeeded");
+});
+
+test("coverage signals mark runs suspect even when the same candidates were found", async (t) => {
+  const checks = {
+    "page cap": (crawl: CrawlResult) => {
+      crawl.pageCapHit = true;
+    },
+    "depth cap": (crawl: CrawlResult) => {
+      crawl.depthCapHit = true;
+    },
+    "sitemap cap": (crawl: CrawlResult) => {
+      crawl.events.push({ type: "cap", limit: "sitemaps", url: HOST, detail: "sitemap cap" });
+    },
+    "HTTP 503": (crawl: CrawlResult) => {
+      crawl.events.push({ type: "error", url: HOST, detail: "HTTP 503" });
+    },
+    "robots.txt disallowed": (crawl: CrawlResult) => {
+      crawl.events.push({ type: "excluded", url: HOST, detail: "robots.txt disallowed" });
+    },
+    "render incompletely settled": (crawl: CrawlResult) => {
+      crawl.events.push({
+        type: "render_timeout",
+        url: HOST,
+        detail: "render incompletely settled",
+      });
+    },
+    "classifications are still pending": (crawl: CrawlResult) => {
+      crawl.pages[0]?.links.push({ url: `${HOST}/debit-cards`, text: "Debit card" });
+    },
+    "robots.txt excluded a sitemap candidate": (crawl: CrawlResult) => {
+      crawl.robots = parseRobots("User-agent: *\nDisallow: /credit-cards/blocked");
+      crawl.sitemaps.push({
+        url: `${HOST}/additional.xml`,
+        xml: `<urlset><url><loc>${HOST}/credit-cards/blocked</loc></url></urlset>`,
+      });
+    },
+  };
+  for (const [reason, damage] of Object.entries(checks)) {
+    await t.test(reason, async () => {
+      const h = harness({ record: async () => ({ created: false, unchangedCardId: "gold" }) });
+      const crawl = h.deps.crawl;
+      h.deps.crawl = async (options) => {
+        const result = await crawl(options);
+        if (options.maxDepth !== 0) damage(result);
+        return result;
+      };
+      await createBankCrawler(h.deps)(bank, {
+        signal: new AbortController().signal,
+        log: createMemoryLogger(),
+      });
+      assert.equal(h.finished[0]?.candidatesFound, 2);
+      assert.equal(h.finished[0]?.status, "aborted_guard");
+      assert.ok(h.finished[0]?.error?.includes(reason));
+      assert.deepEqual(h.verified, []);
+    });
+  }
+});
+
+test("a candidate missing from the follow-up fetch makes the run suspect", async () => {
+  const h = harness();
+  const crawl = h.deps.crawl;
+  h.deps.crawl = async (options) => {
+    const result = await crawl(options);
+    if (options.maxDepth === 0) result.pages = [];
+    return result;
+  };
+  await createBankCrawler(h.deps)(bank, {
+    signal: new AbortController().signal,
+    log: createMemoryLogger(),
+  });
+  assert.equal(h.finished[0]?.status, "aborted_guard");
+  assert.match(h.finished[0]?.error ?? "", /no entry page was fetched/);
+});
+
+test("unknown robots coverage is persisted as suspect before any catalogue observation", async () => {
+  const h = harness();
+  const crawl = h.deps.crawl;
+  h.deps.crawl = async (options) => ({
+    ...(await crawl(options)),
+    status: "robots_unavailable",
+    robots: null,
+    pages: [],
+    sitemaps: [],
+  });
+  await createBankCrawler(h.deps)(bank, {
+    signal: new AbortController().signal,
+    log: createMemoryLogger(),
+  });
+  assert.equal(h.finished[0]?.status, "aborted_guard");
+  assert.match(h.finished[0]?.error ?? "", /robots.txt could not be read/);
+  assert.deepEqual(h.verified, []);
 });
 
 test("a bank already being crawled is skipped, not crawled twice", async () => {

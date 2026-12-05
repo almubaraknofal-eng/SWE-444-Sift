@@ -116,15 +116,27 @@ test("reconciling runs with published cards", { skip }, async (t) => {
   const silverPage = { url: `${host}/cards/silver`, html: "<h1>Silver</h1><p>New fee</p>" };
 
   try {
+    await t.test("an empty first run is suspect and supplies no baseline", async () => {
+      const input = await openRun([], false);
+      const result = await reconcileBankRun(input, db);
+      assert.equal(result.status, "aborted_guard");
+      assert.match(result.error ?? "", /no card pages/);
+      assert.equal((await card(silver.id)).consecutiveAbsences, 0);
+    });
     await t.test(
       "an unchanged page refreshes the verification date; a changed one does not",
       async () => {
-        const { result, plan, now } = await run([goldPage, silverPage]);
+        const { result, plan, now } = await run([goldPage]);
         assert.equal(result.status, "succeeded");
         assert.equal(plan.origin, "first_crawl");
         assert.ok(plan.skipKeys.has(`${host}/cards/gold`), "unchanged: not re-extracted");
         assert.ok(!plan.skipKeys.has(`${host}/cards/silver`), "changed: extracted for SFT-66");
         assert.equal((await card(gold.id)).verifiedAt?.toISOString(), now.toISOString());
+        assert.equal(
+          (await card(silver.id)).consecutiveAbsences,
+          0,
+          "the first positive run sets a baseline",
+        );
         assert.equal(
           (await card(silver.id)).verifiedAt?.toISOString(),
           "2026-11-01T00:00:00.000Z",
@@ -154,7 +166,7 @@ test("reconciling runs with published cards", { skip }, async (t) => {
     });
 
     await t.test("a collapsed run is suspect: no counts, no refresh", async () => {
-      // The last successful run found 10; finding 1 is a collapse.
+      // The last successful run found 10; finding 6 hits the inclusive threshold.
       const before = await card(gold.id);
       const { result, runId } = await run([goldPage, ...others.slice(0, 5)], false);
       assert.equal(result.status, "aborted_guard");
@@ -165,6 +177,38 @@ test("reconciling runs with published cards", { skip }, async (t) => {
       assert.equal((await card(silver.id)).consecutiveAbsences, 0);
       assert.equal((await card(gold.id)).verifiedAt?.getTime(), before.verifiedAt?.getTime());
     });
+
+    await t.test(
+      "a 10% drop with incomplete coverage cannot trigger the third absence",
+      async () => {
+        await db.card.update({ where: { id: silver.id }, data: { consecutiveAbsences: 2 } });
+        const before = await card(gold.id);
+        const input = await openRun([goldPage]);
+        assert.equal(input.found.length, 9);
+        assert.equal(isCollapsed(input.found.length, 10), false);
+        input.unchangedCardIds.push(gold.id);
+        const result = await reconcileBankRun(
+          { ...input, coverageIssue: "crawl reached its page cap" },
+          db,
+        );
+        assert.equal(result.status, "aborted_guard");
+        assert.match(result.error ?? "", /page cap/);
+        assert.equal(
+          (await db.crawlRun.findUniqueOrThrow({ where: { id: input.runId } })).status,
+          "aborted_guard",
+        );
+        assert.deepEqual(
+          await reconcileBankRun(input, db),
+          result,
+          "a retry cannot override lost coverage",
+        );
+        assert.equal((await card(silver.id)).consecutiveAbsences, 2);
+        assert.equal(await db.pendingRequest.count({ where: { crawlRunId: input.runId } }), 0);
+        assert.deepEqual((await card(gold.id)).verifiedAt, before.verifiedAt);
+        assert.deepEqual((await card(gold.id)).lastSeenAt, before.lastSeenAt);
+        await db.card.update({ where: { id: silver.id }, data: { consecutiveAbsences: 0 } });
+      },
+    );
 
     await t.test(
       "a failed finalization rolls back a third absence, withdrawal and verification",
@@ -268,6 +312,15 @@ test("reconciling runs with published cards", { skip }, async (t) => {
       assert.equal(after.status, "archived");
       assert.ok(after.archivedAt);
       assert.equal(await approveWithdrawal(open.id, { userId: admin.id }, db), false);
+    });
+
+    await t.test("a historical zero baseline cannot support an absence", async () => {
+      const legacy = await openRun([], false);
+      await finishCrawlRun(legacy.runId, { ...legacy.stats, status: "succeeded" }, db);
+      const before = await card(gold.id);
+      const { result } = await run([]);
+      assert.equal(result.status, "succeeded");
+      assert.equal((await card(gold.id)).consecutiveAbsences, before.consecutiveAbsences);
     });
   } finally {
     await db.pendingRequest.deleteMany({ where: { bankId: bank.id } });

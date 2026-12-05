@@ -202,6 +202,7 @@ test("crawler enforces robots, identifies itself, observes delay, loads sitemap"
     type: "excluded",
     url: origin + "/private/data",
     detail: "robots.txt disallowed",
+    linked: true,
   });
   assert.deepEqual(live, result.events);
   // Every request, robots.txt and sitemap included, carries the identifying User-Agent.
@@ -269,6 +270,29 @@ test("inaccessible robots.txt fails closed", async () => {
   assert.deepEqual(
     demo.calls.map((call) => call.url),
     [origin + "/robots.txt"],
+  );
+});
+
+test("missing advertised sitemaps and terminal server responses are reported", async () => {
+  const sitemap = `${origin}/cards.xml`;
+  const advertised = `User-agent: *\nSitemap: ${sitemap}`;
+  const missing = await fixture({ [`${origin}/`]: { body: "<p>Bank</p>" } }, {}, advertised).run();
+  assert.deepEqual(
+    missing.events.filter((event) => event.type === "error"),
+    [{ type: "error", url: sitemap, detail: "Sitemap HTTP 404" }],
+  );
+  const unavailable = await fixture(
+    {
+      [`${origin}/`]: { body: "<p>Bank</p>" },
+      [`${origin}/sitemap.xml`]: { status: 503 },
+    },
+    {},
+    "User-agent: *",
+  ).run();
+  assert.ok(
+    unavailable.events.some(
+      (event) => event.type === "error" && event.detail === "Sitemap HTTP 503",
+    ),
   );
 });
 

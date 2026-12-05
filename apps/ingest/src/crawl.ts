@@ -115,6 +115,22 @@ function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+function coverageProblem(crawl: CrawlResult, followUp = false): string | undefined {
+  if (crawl.status === "robots_unavailable" || !crawl.robots) return "robots.txt could not be read";
+  if (crawl.pageCapHit || (!followUp && crawl.depthCapHit))
+    return crawl.pageCapHit ? "crawl reached its page cap" : "crawl reached its depth cap";
+  const blocked = crawl.events.find(
+    ({ type, limit, linked }) =>
+      type === "error" ||
+      type === "render_timeout" ||
+      (type === "excluded" && !(followUp && linked)) ||
+      (type === "cap" && !(followUp && limit === "depth")),
+  );
+  if (blocked) return `${blocked.detail} at ${blocked.url}`;
+  if (!crawl.pages.some((page) => page.depth === 0)) return "no entry page was fetched";
+  return undefined;
+}
+
 export interface BankCrawlerDeps {
   startRun: (
     bankId: string,
@@ -133,6 +149,7 @@ export interface BankCrawlerDeps {
     found: FoundPage[];
     stats: Omit<FinishCrawlRun, "status" | "error">;
     unchangedCardIds: readonly string[];
+    coverageIssue?: string;
   }) => Promise<ReconcileResult>;
   /** The key a page is matched to a card by (cardIdentityKey in @sift/db). */
   identityKey: (url: string) => string;
@@ -175,14 +192,16 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
       renderer = deps.renderer?.();
       const crawl = await deps.crawl({ entryUrls, signal, renderer, onEvent });
       pagesFetched = crawl.pages.length;
-      if (crawl.status === "robots_unavailable") {
-        throw new Error("robots.txt could not be read, so nothing was crawled");
-      }
+      let coverageIssue = coverageProblem(crawl);
       const hostname = new URL(entryUrls[0] as string).hostname;
       const discovery: DiscoveryResult = await discoverCardPages(crawl, {
         hostname,
         classifier: deps.classifier,
       });
+      if (discovery.blockedSitemapCandidate)
+        coverageIssue ??= `robots.txt excluded a sitemap candidate at ${discovery.blockedSitemapCandidate}`;
+      if (discovery.classifierPending)
+        coverageIssue ??= "card-page classifications are still pending";
       await deps.saveDiscovery(runId, discovery.decisions);
       const candidates = collapseCandidates(discovery.candidates, crawl.pages);
       candidatesFound = candidates.length;
@@ -212,9 +231,12 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
           onEvent,
         });
         pagesFetched += extra.pages.length;
+        coverageIssue ??= coverageProblem(extra, true);
         const fetched = new Map(extra.pages.map((p) => [pageKey(p.url), p.html]));
         for (const c of inScope) c.html ??= fetched.get(pageKey(c.url)) ?? null;
       }
+      const unfetched = candidates.find((candidate) => candidate.html === null);
+      if (unfetched) coverageIssue ??= `candidate page was not fetched at ${unfetched.url}`;
 
       // What this run means for the bank's published cards (S-51, S-20), and which pages are new.
       const evidence = {
@@ -272,11 +294,12 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
           errors,
         },
         unchangedCardIds: verified,
+        coverageIssue,
       });
       if (reconciled.status === "failed")
         return { status: "skipped", reason: "run already failed" };
       if (reconciled.status === "aborted_guard") {
-        runLog.error("Suspect run: card count collapsed; nothing refreshed or counted as absent", {
+        runLog.error("Suspect run: nothing refreshed or counted as absent", {
           event: "run.suspect",
           reason: reconciled.error,
         });

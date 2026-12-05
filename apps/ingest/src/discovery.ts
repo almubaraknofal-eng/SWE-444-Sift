@@ -59,6 +59,8 @@ export interface DiscoveryResult {
   /** Links with no card signal at all: not recorded one by one, only counted. */
   linksWithoutSignal: number;
   classifierPending: boolean;
+  /** First in-scope sitemap card signal excluded by robots.txt, if any. */
+  blockedSitemapCandidate?: string;
 }
 
 /** Most AI classifications per run; the rest stay pending. Bounds cost once SFT-61 lands. */
@@ -170,6 +172,7 @@ export async function discoverCardPages(
   const seen = new Set<string>();
   const ambiguous: Array<{ url: string; linkText: string; foundOn: string; why: string }> = [];
   let sitemapUsable = false;
+  let blockedSitemapCandidate: string | undefined;
   let linksWithoutSignal = 0;
   const permitted = (raw: string) => {
     const url = canonicalUrl(raw);
@@ -188,7 +191,19 @@ export async function discoverCardPages(
   for (const sitemap of crawl.sitemaps) {
     for (const raw of sitemapLocations(sitemap.xml)) {
       const url = permitted(raw);
-      if (!url) continue;
+      if (!url) {
+        const blocked = canonicalUrl(raw);
+        if (
+          !blockedSitemapCandidate &&
+          blocked &&
+          crawl.robots &&
+          new URL(blocked).hostname === options.hostname &&
+          !robotsAllows(crawl.robots, blocked) &&
+          ["strong", "weak"].includes(signal(blocked, "").signal)
+        )
+          blockedSitemapCandidate = blocked;
+        continue;
+      }
       sitemapUsable = true;
       if (seen.has(url)) continue;
       const found = signal(url, "");
@@ -292,5 +307,6 @@ export async function discoverCardPages(
     sitemapUsable,
     linksWithoutSignal,
     classifierPending: decisions.some((item) => item.stage === "ai" && item.decision === "pending"),
+    ...(blockedSitemapCandidate ? { blockedSitemapCandidate } : {}),
   };
 }

@@ -136,6 +136,7 @@ export async function reconcileBankRun(
   input: ReconcileInput & {
     stats: Omit<FinishCrawlRun, "status" | "error">;
     unchangedCardIds: readonly string[];
+    coverageIssue?: string;
   },
   db: PrismaClient = prisma,
 ): Promise<ReconcileResult> {
@@ -159,8 +160,15 @@ export async function reconcileBankRun(
     const previous = await previousSuccessfulRun(tx, input.bankId, run.startedAt);
     const baseline = previous?.candidatesFound ?? null;
     let requestsCreated = input.stats.requestsCreated;
-    if (isCollapsed(input.found.length, baseline)) {
-      const error = `Suspect run: found ${input.found.length} card page(s), last successful run found ${baseline}`;
+    const suspectReason =
+      input.coverageIssue ??
+      (isCollapsed(input.found.length, baseline)
+        ? `found ${input.found.length} card page(s), last successful run found ${baseline}`
+        : input.found.length === 0
+          ? "no card pages to establish reliable coverage"
+          : null);
+    if (suspectReason) {
+      const error = `Suspect run: ${suspectReason}`;
       await finishCrawlRun(
         input.runId,
         { ...input.stats, now, status: "aborted_guard", error },
@@ -188,6 +196,9 @@ export async function reconcileBankRun(
         observations[verified ? "refreshed" : "changed"] += count;
         continue;
       }
+      // The first trustworthy positive run establishes a baseline. A zero-count
+      // historical run cannot support negative evidence either.
+      if (!baseline) continue;
       const absences = card.consecutiveAbsences + 1;
       const { count } = await tx.card.updateMany({
         where,
