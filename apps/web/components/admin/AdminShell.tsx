@@ -9,6 +9,7 @@ import { LocaleSwitch } from "@/components/LocaleSwitch";
 export const ADMIN_SECTIONS = [
   { key: "dashboard", path: "" },
   { key: "cardsNav", path: "/cards" },
+  { key: "requestsNav", path: "/requests" },
   { key: "banksNav", path: "/banks" },
 ] as const;
 

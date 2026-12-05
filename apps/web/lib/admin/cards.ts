@@ -107,6 +107,13 @@ export function normaliseCardName(name: string) {
   return name.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
 }
 
+export interface SaveCardOptions {
+  /** A new card from a pending request keeps the request's own source row (S-31). */
+  sourceId?: string;
+  /** Runs inside the card's transaction, so the card and e.g. an approval commit together. */
+  onSaved?: (tx: Prisma.TransactionClient, cardId: string, now: Date) => Promise<void>;
+}
+
 export type SaveCardResult =
   { ok: true; cardId: string } | { ok: false; errors: CardFormErrors; formError?: "unavailable" };
 
@@ -119,6 +126,7 @@ export async function saveCard(
   cardId: string | null,
   values: CardFormValues,
   publish: boolean,
+  options: SaveCardOptions = {},
 ): Promise<SaveCardResult> {
   const sourceUrl = normalizeSourceUrl(values.sourceUrl);
   if (!sourceUrl) return { ok: false, errors: { sourceUrl: "invalidUrl" } };
@@ -164,16 +172,20 @@ export async function saveCard(
         });
         await tx.card.update({ where: { id }, data: cardData });
       } else {
-        const source = await tx.source.create({
-          data: {
-            bankId: bank.id,
-            url: sourceUrl,
-            sourceType: sourceTypeOf(sourceUrl),
-            fetchedAt: now,
-          },
-        });
+        const sourceId =
+          options.sourceId ??
+          (
+            await tx.source.create({
+              data: {
+                bankId: bank.id,
+                url: sourceUrl,
+                sourceType: sourceTypeOf(sourceUrl),
+                fetchedAt: now,
+              },
+            })
+          ).id;
         const created = await tx.card.create({
-          data: { ...cardData, sourceId: source.id, status: publish ? "published" : "draft" },
+          data: { ...cardData, sourceId, status: publish ? "published" : "draft" },
         });
         id = created.id;
       }
@@ -214,6 +226,7 @@ export async function saveCard(
           },
         });
       }
+      await options.onSaved?.(tx, id, now);
       return id;
     });
     return { ok: true, cardId: id };

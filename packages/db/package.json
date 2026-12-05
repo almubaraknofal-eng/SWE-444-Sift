@@ -21,7 +21,8 @@
     "test": "tsx --test \"test/**/*.test.ts\" && vitest run unit/"
   },
   "dependencies": {
-    "@prisma/client": "6.19.3"
+    "@prisma/client": "6.19.3",
+    "@sift/schema": "workspace:*"
   },
   "devDependencies": {
     "bcryptjs": "3.0.2",

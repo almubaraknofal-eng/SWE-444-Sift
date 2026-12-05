@@ -117,6 +117,9 @@ importers:
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@sift/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       bcryptjs:
         specifier: 3.0.2

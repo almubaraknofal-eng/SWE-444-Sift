@@ -40,4 +40,20 @@ export {
   type ShortlistRow,
 } from "./shortlist.js";
 
+export {
+  contentHash,
+  findPendingRequest,
+  listPendingRequests,
+  markPendingRequestApproved,
+  PendingRequestClosed,
+  recordExtraction,
+  rejectPendingRequest,
+  saveReviewProgress,
+  type PendingQueueRow,
+  type PendingRequestDetail,
+  type QueueOrder,
+  type RecordExtractionInput,
+  type RecordExtractionResult,
+} from "./pending-requests.js";
+
 export * from "@prisma/client";
