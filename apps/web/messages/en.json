@@ -237,7 +237,8 @@
     "pageErrorTitle": "Let’s try that again",
     "pageErrorDescription": "We couldn’t load this page right now. Please try again or return to the catalogue.",
     "retry": "Try again",
-    "publicNavigation": "Account navigation"
+    "publicNavigation": "Account navigation",
+    "shortlist": "My shortlist"
   },
   "admin": {
     "eyebrow": "Sift administration",
@@ -423,5 +424,58 @@
         }
       }
     }
+  },
+  "compare": {
+    "add": "Add to comparison",
+    "remove": "Remove from comparison",
+    "removeNamed": "Remove {name} from comparison",
+    "fullButton": "Comparison full",
+    "trayHeading": "Your comparison",
+    "trayCount": "{count} of {limit} cards selected",
+    "trayFull": "You can compare up to {limit} cards. Remove one to add another.",
+    "open": "Compare selected cards",
+    "clear": "Clear comparison",
+    "title": "Compare cards",
+    "intro": "Every row shows the same detail for each card. Rows marked “Differs” are where the cards are not the same.",
+    "empty": "You haven’t chosen any cards yet. Add up to {limit} cards from the catalogue to compare them here.",
+    "browse": "Browse cards",
+    "needMore": "Add at least one more card to compare.",
+    "noticeFull": "Your comparison already has {limit} cards, so the new card was not added and none was removed. Remove a card first, then add the new one.",
+    "attribute": "Detail",
+    "differs": "Differs",
+    "caption": "Selected cards side by side",
+    "scrollHint": "Scroll sideways to see every card.",
+    "row": {
+      "bank": "Issuing bank",
+      "rewardType": "Reward type",
+      "rewardRate": "Reward rate",
+      "sharia": "Sharia compliance",
+      "minIncome": "Minimum monthly income",
+      "eligibility": "Eligibility requirements",
+      "source": "Official source",
+      "verified": "Last verified",
+      "tier": "Reward: {category}",
+      "tierLevel": "Reward: {category}, level {number}"
+    },
+    "shariaYes": "Sharia-compliant",
+    "shariaNo": "Not Sharia-compliant",
+    "tierMinSpend": "Minimum spend",
+    "tierCap": "Cap",
+    "sourceLink": "Bank’s product page"
+  },
+  "shortlist": {
+    "save": "Save to shortlist",
+    "remove": "Remove from shortlist",
+    "saved": "Saved",
+    "signInToSave": "Sign in to save",
+    "title": "My shortlist",
+    "intro": "Cards you saved, newest first. Your shortlist is kept with your account, on any device.",
+    "count": "Saved cards: {count}",
+    "empty": "Your shortlist is empty. Save cards from the catalogue to find them here later.",
+    "browse": "Browse cards",
+    "unavailable": "No longer available",
+    "unavailableNote": "This card is no longer published, so its details are hidden. You can remove it from your list.",
+    "unnamed": "A card that is no longer published",
+    "removeNamed": "Remove {name} from shortlist"
   }
 }

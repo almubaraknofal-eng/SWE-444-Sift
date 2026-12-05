@@ -42,6 +42,9 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
         <Link className={primaryButton} href={`/${locale}`}>
           {copy.catalogue}
         </Link>
+        <Link className={secondaryButton} href={`/${locale}/shortlist`}>
+          {copy.shortlist}
+        </Link>
         <Link className={secondaryButton} href={authHref("logout", `/${locale}/account`, locale)}>
           {copy.signOut}
         </Link>
