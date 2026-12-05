@@ -5,8 +5,19 @@
  */
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { readPendingPayload, type PendingPayload, type ReviewState } from "@sift/schema";
+import {
+  diffDrafts,
+  readPendingPayload,
+  type PendingPayload,
+  type ReviewState,
+} from "@sift/schema";
+import {
+  classifyCardIdentity,
+  discoveryIdentityUrl,
+  findBankCardIdentities,
+} from "./card-identity.js";
 import { prisma } from "./client.js";
+import { readPublishedDraft } from "./published-draft.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -30,7 +41,9 @@ export interface RecordExtractionInput {
 export type RecordExtractionResult =
   | { recorded: true; id: string; status: "pending" | "failed_validation" }
   /** Already waiting for review, or rejected before with exactly the same page content. */
-  | { recorded: false; reason: "already_pending" | "rejected_unchanged"; id: string };
+  | { recorded: false; reason: "already_pending" | "rejected_unchanged"; id: string }
+  | { recorded: false; reason: "unchanged"; cardId: string }
+  | { recorded: false; reason: "identity_conflict" };
 
 /**
  * Store one extraction as a pending request (S-46), or as a failed one routed to manual review
@@ -48,10 +61,28 @@ export async function recordExtraction(
   const hash = contentHash(input.pageContent);
   const now = input.now ?? new Date();
   return db.$transaction(async (tx) => {
+    // Serialize extraction routing within the same bank so retries cannot queue the same card twice.
+    await tx.$queryRaw`SELECT id FROM bank WHERE id = ${input.bankId} FOR NO KEY UPDATE`;
+    const canonical = discoveryIdentityUrl(input.url);
+    const identity = classifyCardIdentity(
+      await findBankCardIdentities(tx, input.bankId),
+      canonical,
+    );
+    if (identity.identity === "unresolved") return { recorded: false, reason: "identity_conflict" };
+    const cardId = identity.identity === "potential_change" ? identity.matchedCardId : null;
+    const kind = cardId ? "field_change" : "new_card";
+    const draft = input.validationErrors ? null : input.payload.draft;
+    if (cardId && draft) {
+      const published = await readPublishedDraft(tx, cardId, draft.language);
+      if (!diffDrafts(published, draft).length)
+        return { recorded: false, reason: "unchanged", cardId };
+    }
+
     const earlier = await tx.pendingRequest.findMany({
       where: {
         bankId: input.bankId,
-        source: { url: input.url },
+        kind,
+        ...(cardId ? { cardId } : { source: { url: input.url } }),
         status: { in: ["pending", "failed_validation", "rejected"] },
       },
       orderBy: { createdAt: "desc" },
@@ -75,7 +106,8 @@ export async function recordExtraction(
     const status = input.validationErrors ? "failed_validation" : "pending";
     const request = await tx.pendingRequest.create({
       data: {
-        kind: "new_card",
+        kind,
+        cardId,
         status,
         bankId: input.bankId,
         crawlRunId: input.crawlRunId,

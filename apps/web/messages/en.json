@@ -503,6 +503,7 @@
         "errors": "Problems found",
         "raw": "Raw model response",
         "fillForm": "Fill in the card form",
+        "fieldChangePending": "This request concerns an existing card and is waiting for change review.",
         "rejectHeading": "Reject the whole request",
         "reasonLabel": "Reason (kept with the request)",
         "rejectButton": "Reject request",

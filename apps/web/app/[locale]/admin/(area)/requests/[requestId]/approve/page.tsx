@@ -24,7 +24,11 @@ export default async function ApproveRequestPage({
   if (!isLocale(locale)) notFound();
   await requireAdminPage(locale);
   const request = await findPendingRequest(requestId);
-  if (!request || (request.status !== "pending" && request.status !== "failed_validation"))
+  if (
+    !request ||
+    request.kind !== "new_card" ||
+    (request.status !== "pending" && request.status !== "failed_validation")
+  )
     notFound();
   const messages = getMessages(locale);
   const copy = messages.admin.requests;

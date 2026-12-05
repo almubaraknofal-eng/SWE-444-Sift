@@ -173,6 +173,16 @@ describe.skipIf(!enabled)("approving pending requests", () => {
     expect(card.verifiedAt?.getTime() ?? 0).toBeGreaterThanOrEqual(before - 1000);
     expect(await visible()).toEqual([card.id]);
 
+    const change = await queue("/cards/gold?utm_source=recrawl", JSON.stringify(draft));
+    expect(change.kind).toBe("field_change");
+    expect(change.cardId).toBe(card.id);
+    expect(await approvePendingRequest(change, finish(reviewed), { userId }, true)).toEqual({
+      ok: false,
+      refused: "closed",
+    });
+    expect(await visible()).toEqual([card.id]);
+    expect((await findPendingRequest(change.id))?.status).toBe("pending");
+
     // Approving again is refused; nothing is duplicated.
     if (!stored) throw new Error("request vanished");
     expect(await approvePendingRequest(stored, finish(reviewed), { userId }, true)).toEqual({

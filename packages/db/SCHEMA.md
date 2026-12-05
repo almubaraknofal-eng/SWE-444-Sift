@@ -87,6 +87,8 @@ SFT-66 uses the existing unique **`(bank_id, canonical_url)`** key. The crawler,
 
 The discovery audit records a `potential_change` and a matched card ID when a URL belongs to one published card in that bank. A URL with conflicting owners or a URL reserved by an unpublished card is `unresolved`. A new URL and exact normalised English product name can produce one or more `card_url_match` proposals. Name normalisation folds Unicode compatibility characters, case and whitespace. It preserves punctuation and product variants such as “Plus”.
 
+The extraction recorder resolves the identity again against the current catalogue. For a published match, SFT-71 compares the published values in the draft's language with the validated extraction. A real difference queues a `pending_request` of kind `field_change` with the existing `card_id`. Failed validation retains that link for review, and equivalent drafts produce no request. The new-card approval path accepts only `new_card` requests. SFT-72 owns the field-level review and application of pending changes.
+
 An administrator confirms a stored proposal in **Card URL matches**. The transaction checks the registered bank origin, the current card version, and ownership of the new URL. It records the reviewer and updates the existing card's canonical URL while keeping its ID, publication state and provenance links. Old discovery records have a null identity until their run is recorded again.
 
 ## Tables

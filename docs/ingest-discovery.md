@@ -27,9 +27,9 @@ await saveDiscoveryCandidates(crawlRun.id, discovery.decisions); // @sift/db
 
 `decisions` is the full audit trail: every candidate, rejection and pending URL. Each record has its `stage`, `decision`, `reason`, `foundOn` (the sitemap file or linking page), and for the AI stage its `confidence` and `classifier`. `saveDiscoveryCandidates` stores the trail in `discovery_candidate` against the crawl run. Use `pnpm --filter @sift/db db:discovery <crawlRunId>` to inspect it.
 
-When extraction supplies a verified English product name, include it as `cardName` on the candidate passed to `saveDiscoveryCandidates`. Exact URL matches work as soon as a discovery trail is saved. The current crawler supplies URLs and link text, so name-based proposals require the caller to supply the product name. Administrators can confirm the proposals under **Card URL matches**. Potential changes are recorded for the later field-level diff. [Identity storage and review](../packages/db/SCHEMA.md#card-identity)
+Discovery records an exact URL match as `potential_change`. When the page is extracted, `extractAndRecord` calls the SFT-58 recorder. It resolves the published identity again and compares the stored card in the draft's language with the validated draft using SFT-71's `diffDrafts`. It creates one linked `field_change` request for a real difference and skips semantically unchanged drafts. A failed extraction for the same identity remains linked to that card as `failed_validation`. Applying a change to a published card through before-and-after review belongs to SFT-72. [Identity storage and review](../packages/db/SCHEMA.md#card-identity)
 
-The SFT-52 worker will create the `crawl_run` and call these functions.
+When extraction supplies an English product name, pass it as `cardName` to discovery persistence to create URL-move proposals. An administrator can confirm them under **Card URL matches**. The scheduler's crawl hook still needs to call the crawl, discovery and extraction entry points and pass the extracted name into this handoff.
 
 ## Tests
 
