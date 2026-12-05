@@ -16,7 +16,7 @@ import { Cron } from "croner";
 import {
   cardIdentityKey,
   finishCrawlRun,
-  markCardsVerified,
+  planBankRun,
   prisma,
   reconcileBankRun,
   saveDiscoveryCandidates,
@@ -85,6 +85,7 @@ async function main(): Promise<void> {
     finishRun: (runId, result) => finishCrawlRun(runId, result),
     crawl: crawlBank,
     saveDiscovery: (runId, decisions) => saveDiscoveryCandidates(runId, decisions),
+    plan: (input) => planBankRun(input),
     reconcile: (input) => reconcileBankRun(input),
     extractor,
     identityKey: cardIdentityKey,
@@ -96,7 +97,6 @@ async function main(): Promise<void> {
           !result.recorded && result.reason === "unchanged" ? result.cardId : undefined,
       };
     },
-    markVerified: (cardIds) => markCardsVerified(cardIds),
     renderer: () => createPlaywrightRenderer({ userAgent: CRAWLER_USER_AGENT }),
   });
   const crawlJob = createCrawlJob({

@@ -589,6 +589,8 @@
         "status": "Current status",
         "verifiedAt": "Last verified",
         "lastSource": "Last known source page",
+        "lastSeen": "Last seen",
+        "absences": "Consecutive absences",
         "runs": "The runs that missed it",
         "colRun": "Run",
         "colStarted": "Started",

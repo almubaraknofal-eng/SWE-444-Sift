@@ -72,7 +72,7 @@ Then open **Admin → Crawl runs** to see the run, its counts against the previo
 
 ## When a run is marked suspect
 
-A run that finds 40% fewer card pages than the bank's last successful run is closed as **Suspect: stopped by the guard** (`aborted_guard`) and logs `run.suspect` at error level. Nothing was refreshed, nothing was counted as absent, nothing was archived.
+A drop of at least 40% in card pages found, compared with the bank's last successful run, closes the run as **Suspect: stopped by the guard** (`aborted_guard`) and logs `run.suspect` at error level. Suspect and failed runs leave published-card verification and absence counters untouched. A successful run commits its final status, those observations, and any withdrawal requests in one transaction.
 
 1. **Admin → Crawl runs → the run.** Compare pages fetched and card pages found with the previous run, and read the errors.
 2. Open the bank's card-listing page in a browser.

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { WithdrawalRequestDetail } from "@sift/db";
 import type { Locale } from "@/lib/locale";
 import type { Messages } from "@/lib/i18n";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { inputStyle, primaryButton, secondaryButton, textLink } from "@/components/auth/styles";
 import {
   approveWithdrawalAction,
@@ -69,6 +69,16 @@ export function WithdrawalReview({
         <dd>{cardStatus[request.card.status as keyof typeof cardStatus] ?? request.card.status}</dd>
         <dt className="text-platinum-deep">{w.verifiedAt}</dt>
         <dd>{request.card.verifiedAt ? formatDate(request.card.verifiedAt, locale) : "—"}</dd>
+        <dt className="text-platinum-deep">{w.lastSeen}</dt>
+        <dd>
+          {request.payload.lastSeenAt ? formatDate(request.payload.lastSeenAt, locale, WHEN) : "—"}
+        </dd>
+        {request.payload.consecutiveAbsences !== undefined && (
+          <>
+            <dt className="text-platinum-deep">{w.absences}</dt>
+            <dd>{formatNumber(request.payload.consecutiveAbsences, locale)}</dd>
+          </>
+        )}
         <dt className="text-platinum-deep">{w.lastSource}</dt>
         <dd className="min-w-0 break-all">
           <a

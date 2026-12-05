@@ -1,6 +1,6 @@
 /**
  * What one finished crawl run means for the bank's published cards (SFT-73 S-51, SFT-79 S-20,
- * SFT-80 S-37). Run after discovery, before extraction:
+ * SFT-80 S-37). Plan before extraction and commit evidence with the run's successful closure:
  *
  * - The run-level guard first: a run that found 40% fewer card pages than the bank's last
  *   successful run is SUSPECT. Nothing is refreshed, no absence counts, the run is marked
@@ -17,13 +17,13 @@
  *   first crawl or a re-check (S-37).
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { cardPageKey } from "@sift/schema";
+import { cardPageKey, readWithdrawalPayload, type WithdrawalPayload } from "@sift/schema";
+export type { WithdrawalPayload } from "@sift/schema";
 import { discoveryIdentityUrl } from "./card-identity.js";
 import { prisma } from "./client.js";
+import { finishCrawlRun, type FinishCrawlRun } from "./crawl-runs.js";
 
 export const ABSENCES_FOR_WITHDRAWAL = 3;
-/** A run finding fewer than this share of the last successful run's pages is suspect. */
-export const COLLAPSE_THRESHOLD = 0.6;
 
 export interface FoundPage {
   url: string;
@@ -33,36 +33,29 @@ export interface FoundPage {
   contentHash: string | null;
 }
 
-export interface WithdrawalPayload {
-  version: 1;
-  kind: "withdrawal";
-  /** The runs that missed the card, newest first. */
-  missedRunIds: string[];
-  lastSourceUrl: string;
+interface ReconcileInput {
+  bankId: string;
+  runId: string;
+  found: FoundPage[];
 }
 
-export type ReconcileResult =
-  | {
-      suspect: true;
-      reason: string;
-      /** Page keys (cardIdentityKey) not to extract: unchanged or not published. */
-      skipKeys: Set<string>;
-      origin: "first_crawl" | "recheck";
-    }
-  | {
-      suspect: false;
-      skipKeys: Set<string>;
-      origin: "first_crawl" | "recheck";
-      refreshed: string[];
-      changed: string[];
-      absent: string[];
-      withdrawalRequests: string[];
-    };
+export interface ReconcilePlan {
+  skipKeys: Set<string>;
+  origin: "first_crawl" | "recheck";
+}
+
+export interface ReconcileResult {
+  status: "succeeded" | "failed" | "aborted_guard";
+  error: string | null;
+  requestsCreated: number;
+  /** Present only when this call committed a successful reconciliation. */
+  observations?: { refreshed: number; changed: number; absent: number; withdrawalRequests: number };
+}
 
 /** Whether a run's find count collapsed against the bank's last successful run. */
 export function isCollapsed(found: number, lastSuccessful: number | null): boolean {
   if (lastSuccessful === null || lastSuccessful === 0) return false;
-  return found < lastSuccessful * COLLAPSE_THRESHOLD;
+  return found * 5 <= lastSuccessful * 3;
 }
 
 /** The key a found page and a card's canonical URL are matched by: SFT-66's card identity URL. */
@@ -74,11 +67,7 @@ export function cardIdentityKey(url: string): string {
   }
 }
 
-export async function reconcileBankRun(
-  input: { bankId: string; runId: string; found: FoundPage[]; now?: Date },
-  db: PrismaClient = prisma,
-): Promise<ReconcileResult> {
-  const now = input.now ?? new Date();
+async function matchBankPages(input: ReconcileInput, db: Prisma.TransactionClient) {
   const foundByKey = new Map(
     input.found.flatMap((page) =>
       [page.url, ...(page.duplicateUrls ?? [])].map((url) => [cardIdentityKey(url), page] as const),
@@ -90,93 +79,155 @@ export async function reconcileBankRun(
       id: true,
       status: true,
       canonicalUrl: true,
+      updatedAt: true,
       consecutiveAbsences: true,
+      lastSeenAt: true,
+      sourceId: true,
       source: { select: { url: true, contentHash: true } },
     },
   });
-  const keyOf = cardIdentityKey;
+  const pageFor = (card: (typeof cards)[number]) =>
+    foundByKey.get(cardIdentityKey(card.canonicalUrl));
   const unchangedPage = (card: (typeof cards)[number]) => {
-    const page = foundByKey.get(keyOf(card.canonicalUrl));
+    const page = pageFor(card);
     return Boolean(
       page?.contentHash && card.source.contentHash && page.contentHash === card.source.contentHash,
     );
   };
-  // Not extracted: a draft or archived card's page, and a published card's unchanged page.
-  const skipKeys = new Set(
-    cards
-      .filter((card) => card.status !== "published" || unchangedPage(card))
-      .map((card) => keyOf(card.canonicalUrl)),
-  );
-  const lastSuccessful = await db.crawlRun.findFirst({
-    where: { bankId: input.bankId, status: "succeeded", id: { not: input.runId } },
-    orderBy: { startedAt: "desc" },
+  return { cards, pageFor, unchangedPage };
+}
+
+function previousSuccessfulRun(db: Prisma.TransactionClient, bankId: string, startedAt: Date) {
+  return db.crawlRun.findFirst({
+    where: {
+      bankId,
+      status: "succeeded",
+      startedAt: { lt: startedAt },
+      finishedAt: { lte: startedAt },
+    },
+    orderBy: [{ startedAt: "desc" }, { id: "desc" }],
     select: { candidatesFound: true },
   });
-  const origin = lastSuccessful ? "recheck" : "first_crawl";
+}
 
-  if (isCollapsed(input.found.length, lastSuccessful?.candidatesFound ?? null)) {
-    return {
-      suspect: true,
-      reason: `found ${input.found.length} card page(s), last successful run found ${lastSuccessful?.candidatesFound}`,
-      skipKeys,
-      origin,
-    };
-  }
+/** Plan extraction without mutating published cards or queueing withdrawals. */
+export async function planBankRun(
+  input: ReconcileInput,
+  db: PrismaClient = prisma,
+): Promise<ReconcilePlan> {
+  const run = await db.crawlRun.findUniqueOrThrow({
+    where: { id: input.runId, bankId: input.bankId },
+    select: { startedAt: true },
+  });
+  const { cards, unchangedPage } = await matchBankPages(input, db);
+  const previous = await previousSuccessfulRun(db, input.bankId, run.startedAt);
+  return {
+    skipKeys: new Set(
+      cards
+        .filter((card) => card.status !== "published" || unchangedPage(card))
+        .map((card) => cardIdentityKey(card.canonicalUrl)),
+    ),
+    origin: previous ? "recheck" : "first_crawl",
+  };
+}
 
-  const refreshed: string[] = [];
-  const changed: string[] = [];
-  const absent: string[] = [];
-  const withdrawalRequests: string[] = [];
-  await db.$transaction(async (tx) => {
-    for (const card of cards.filter((c) => c.status === "published")) {
-      const page = foundByKey.get(keyOf(card.canonicalUrl));
-      if (page) {
-        const unchanged = unchangedPage(card);
-        await tx.card.update({
-          where: { id: card.id },
+/** Commit catalogue observations and run closure together, once per run. */
+export async function reconcileBankRun(
+  input: ReconcileInput & {
+    stats: Omit<FinishCrawlRun, "status" | "error">;
+    unchangedCardIds: readonly string[];
+  },
+  db: PrismaClient = prisma,
+): Promise<ReconcileResult> {
+  return db.$transaction(async (tx) => {
+    const [run] = await tx.$queryRaw<
+      Array<
+        Omit<ReconcileResult, "status"> & {
+          status: "running" | ReconcileResult["status"];
+          startedAt: Date;
+        }
+      >
+    >`
+      SELECT status, error, requests_created AS "requestsCreated", started_at AS "startedAt"
+      FROM crawl_run WHERE id = ${input.runId} AND bank_id = ${input.bankId} FOR UPDATE
+    `;
+    if (!run) throw new Error(`Crawl run ${input.runId} does not belong to bank ${input.bankId}`);
+    if (run.status !== "running")
+      return { status: run.status, error: run.error, requestsCreated: run.requestsCreated };
+
+    const now = input.stats.now ?? new Date();
+    const previous = await previousSuccessfulRun(tx, input.bankId, run.startedAt);
+    const baseline = previous?.candidatesFound ?? null;
+    let requestsCreated = input.stats.requestsCreated;
+    if (isCollapsed(input.found.length, baseline)) {
+      const error = `Suspect run: found ${input.found.length} card page(s), last successful run found ${baseline}`;
+      await finishCrawlRun(
+        input.runId,
+        { ...input.stats, now, status: "aborted_guard", error },
+        tx,
+      );
+      return { status: "aborted_guard", error, requestsCreated };
+    }
+
+    const { cards, pageFor, unchangedPage } = await matchBankPages(input, tx);
+    const unchanged = new Set(input.unchangedCardIds);
+    const observations = { refreshed: 0, changed: 0, absent: 0, withdrawalRequests: 0 };
+    for (const card of cards) {
+      if (card.status !== "published") continue;
+      const where = { id: card.id, status: "published" as const, updatedAt: card.updatedAt };
+      if (pageFor(card)) {
+        const verified = unchangedPage(card) || unchanged.has(card.id);
+        const { count } = await tx.card.updateMany({
+          where,
           data: {
             consecutiveAbsences: 0,
             lastSeenAt: now,
-            ...(unchanged ? { verifiedAt: now } : {}),
+            ...(verified ? { verifiedAt: now } : {}),
           },
         });
-        (unchanged ? refreshed : changed).push(card.id);
+        observations[verified ? "refreshed" : "changed"] += count;
         continue;
       }
       const absences = card.consecutiveAbsences + 1;
-      await tx.card.update({ where: { id: card.id }, data: { consecutiveAbsences: absences } });
-      absent.push(card.id);
-      if (absences >= ABSENCES_FOR_WITHDRAWAL) {
-        const id = await raiseWithdrawal(tx, card, input, now);
-        if (id) withdrawalRequests.push(id);
+      const { count } = await tx.card.updateMany({
+        where,
+        data: { consecutiveAbsences: absences },
+      });
+      observations.absent += count;
+      if (
+        count &&
+        absences >= ABSENCES_FOR_WITHDRAWAL &&
+        (await raiseWithdrawal(
+          tx,
+          card,
+          {
+            bankId: input.bankId,
+            runId: input.runId,
+            startedAt: run.startedAt,
+          },
+          now,
+          absences,
+        ))
+      ) {
+        requestsCreated++;
+        observations.withdrawalRequests++;
       }
     }
+    await finishCrawlRun(
+      input.runId,
+      { ...input.stats, now, status: "succeeded", requestsCreated },
+      tx,
+    );
+    return { status: "succeeded", error: null, requestsCreated, observations };
   });
-  return { suspect: false, skipKeys, origin, refreshed, changed, absent, withdrawalRequests };
-}
-
-/**
- * Refresh the verification date of published cards whose page was re-read and found to say the
- * same thing (S-20): the semantic check, for pages whose bytes changed but whose terms did not.
- */
-export async function markCardsVerified(
-  cardIds: readonly string[],
-  now: Date = new Date(),
-  db: PrismaClient = prisma,
-): Promise<number> {
-  if (cardIds.length === 0) return 0;
-  const { count } = await db.card.updateMany({
-    where: { id: { in: [...cardIds] }, status: "published" },
-    data: { verifiedAt: now },
-  });
-  return count;
 }
 
 async function raiseWithdrawal(
   tx: Prisma.TransactionClient,
-  card: { id: string; source: { url: string } },
-  input: { bankId: string; runId: string },
+  card: { id: string; sourceId: string; source: { url: string }; lastSeenAt: Date | null },
+  input: { bankId: string; runId: string; startedAt: Date },
   now: Date,
+  consecutiveAbsences: number,
 ): Promise<string | null> {
   const open = await tx.pendingRequest.findFirst({
     where: {
@@ -187,15 +238,16 @@ async function raiseWithdrawal(
     select: { id: true },
   });
   if (open) return null;
-  const cardRow = await tx.card.findUniqueOrThrow({
-    where: { id: card.id },
-    select: { sourceId: true },
-  });
   // Absences only count on runs that were not suspect, so the misses are this run and the
   // bank's latest successful runs before it.
   const earlier = await tx.crawlRun.findMany({
-    where: { bankId: input.bankId, status: "succeeded", id: { not: input.runId } },
-    orderBy: { startedAt: "desc" },
+    where: {
+      bankId: input.bankId,
+      status: "succeeded",
+      startedAt: { lt: input.startedAt },
+      finishedAt: { lte: input.startedAt },
+    },
+    orderBy: [{ startedAt: "desc" }, { id: "desc" }],
     take: ABSENCES_FOR_WITHDRAWAL - 1,
     select: { id: true },
   });
@@ -204,6 +256,8 @@ async function raiseWithdrawal(
     kind: "withdrawal",
     missedRunIds: [input.runId, ...earlier.map((r) => r.id)],
     lastSourceUrl: card.source.url,
+    lastSeenAt: card.lastSeenAt?.toISOString() ?? null,
+    consecutiveAbsences,
   };
   const request = await tx.pendingRequest.create({
     data: {
@@ -212,7 +266,7 @@ async function raiseWithdrawal(
       bankId: input.bankId,
       cardId: card.id,
       crawlRunId: input.runId,
-      sourceId: cardRow.sourceId,
+      sourceId: card.sourceId,
       payload: payload as unknown as Prisma.InputJsonValue,
       createdAt: now,
     },
@@ -287,6 +341,9 @@ export async function findWithdrawalRequest(id: string, db: PrismaClient = prism
       createdAt: true,
       reviewNote: true,
       payload: true,
+      bankId: true,
+      crawlRunId: true,
+      source: { select: { url: true } },
       bank: { select: { nameAr: true, nameEn: true } },
       card: {
         select: {
@@ -301,9 +358,13 @@ export async function findWithdrawalRequest(id: string, db: PrismaClient = prism
     },
   });
   if (!request?.card) return null;
-  const payload = request.payload as unknown as WithdrawalPayload;
+  const payload = readWithdrawalPayload(request.payload, {
+    crawlRunId: request.crawlRunId,
+    sourceUrl: request.source.url,
+  });
+  if (!payload) return null;
   const runs = await db.crawlRun.findMany({
-    where: { id: { in: payload.missedRunIds ?? [] } },
+    where: { bankId: request.bankId, id: { in: payload.missedRunIds } },
     orderBy: { startedAt: "desc" },
     select: {
       id: true,

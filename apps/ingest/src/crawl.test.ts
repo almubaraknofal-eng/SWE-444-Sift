@@ -52,8 +52,8 @@ test("one page reached three ways is one candidate, the others kept as duplicate
   ]);
 });
 
-function harness(overrides: Partial<BankCrawlerDeps> = {}) {
-  const finished: Array<Parameters<BankCrawlerDeps["finishRun"]>[1]> = [];
+function harness(overrides: Partial<BankCrawlerDeps> = {}, suspectReason?: string) {
+  const finished: Array<import("@sift/db").FinishCrawlRun> = [];
   const crawls: CrawlOptions[] = [];
   const recorded: Array<{ url: string; duplicateUrls: string[]; origin?: string }> = [];
   const verified: string[] = [];
@@ -108,18 +108,18 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}) {
     },
     saveDiscovery: async () => undefined,
     identityKey: (url: string) => url,
-    markVerified: async (ids: string[]) => {
-      verified.push(...ids);
-    },
-    reconcile: async () => ({
-      suspect: false,
+    plan: async () => ({
       skipKeys: new Set<string>(),
       origin: "first_crawl",
-      refreshed: [],
-      changed: [],
-      absent: [],
-      withdrawalRequests: [],
     }),
+    reconcile: async (input) => {
+      const status = suspectReason ? "aborted_guard" : "succeeded";
+      const error = suspectReason ? `Suspect run: ${suspectReason}` : null;
+      const { requestsCreated } = input.stats;
+      finished.push({ ...input.stats, status, error });
+      if (status === "succeeded") verified.push(...input.unchangedCardIds);
+      return { status, error, requestsCreated };
+    },
     extractor: {
       id: "fake",
       extract: async () => {
@@ -218,16 +218,11 @@ test("unchanged pages of known cards are not re-extracted; the rest say re-check
   const reconciled: Array<{ url: string; contentHash: string | null }> = [];
   // The run finds /cards/gold/ and /cards/gold as one page; the card is known by the second.
   const h = harness({
-    reconcile: async (input) => {
+    plan: async (input) => {
       reconciled.push(...input.found);
       return {
-        suspect: false,
         skipKeys: new Set([`${HOST}/cards/gold`]),
         origin: "recheck",
-        refreshed: ["card_gold"],
-        changed: [],
-        absent: [],
-        withdrawalRequests: [],
       };
     },
   });
@@ -247,14 +242,7 @@ test("unchanged pages of known cards are not re-extracted; the rest say re-check
 
 test("a suspect run is closed as aborted_guard and alerts, with nothing else lost", async () => {
   const log = createMemoryLogger();
-  const h = harness({
-    reconcile: async () => ({
-      suspect: true,
-      reason: "found 2 card page(s), last successful run found 10",
-      skipKeys: new Set<string>(),
-      origin: "recheck",
-    }),
-  });
+  const h = harness({}, "found 2 card page(s), last successful run found 10");
   await createBankCrawler(h.deps)(bank, { signal: new AbortController().signal, log });
   assert.equal(h.finished[0]?.status, "aborted_guard");
   assert.match(h.finished[0]?.error ?? "", /Suspect run: found 2/);
@@ -263,24 +251,15 @@ test("a suspect run is closed as aborted_guard and alerts, with nothing else los
 
 test("a published card whose re-read page says the same thing is verified, unless suspect", async () => {
   const unchanged = (suspect: boolean) =>
-    harness({
-      reconcile: async () =>
-        suspect
-          ? { suspect: true, reason: "collapsed", skipKeys: new Set<string>(), origin: "recheck" }
-          : {
-              suspect: false,
-              skipKeys: new Set<string>(),
-              origin: "recheck",
-              refreshed: [],
-              changed: [],
-              absent: [],
-              withdrawalRequests: [],
-            },
-      record: async (page) =>
-        page.url.includes("/cards/gold")
-          ? { created: false, unchangedCardId: "card_gold" }
-          : { created: true },
-    });
+    harness(
+      {
+        record: async (page) =>
+          page.url.includes("/cards/gold")
+            ? { created: false, unchangedCardId: "card_gold" }
+            : { created: true },
+      },
+      suspect ? "collapsed" : undefined,
+    );
   const ok = unchanged(false);
   await createBankCrawler(ok.deps)(bank, {
     signal: new AbortController().signal,
@@ -294,4 +273,27 @@ test("a published card whose re-read page says the same thing is verified, unles
     log: createMemoryLogger(),
   });
   assert.deepEqual(bad.verified, []);
+});
+
+test("shutdown after extraction records failure without finalizing catalogue observations", async () => {
+  const controller = new AbortController();
+  const reconcile = async () => {
+    throw new Error("finalization must not run");
+  };
+  const h = harness({
+    reconcile,
+    record: async () => {
+      controller.abort();
+      return { created: true };
+    },
+  });
+  await assert.rejects(
+    createBankCrawler(h.deps)(bank, {
+      signal: controller.signal,
+      log: createMemoryLogger(),
+    }),
+    { name: "AbortError" },
+  );
+  assert.equal(h.finished[0]?.status, "failed");
+  assert.equal(h.finished.length, 1);
 });
