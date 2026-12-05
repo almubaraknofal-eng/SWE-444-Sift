@@ -9,9 +9,10 @@ const db = vi.hoisted(() => ({
   countPublishedCards: vi.fn(),
 }));
 vi.mock("@/lib/selection-state", () => ({
-  loadSelectionState: async () => ({ compared: [] }),
+  loadSelectionState: async () => ({ compared: [], signedIn: false, savedIds: new Set() }),
 }));
 vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
+vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
 vi.mock("@sift/db", () => db);
 vi.mock("@/components/LocaleSwitch", () => ({ LocaleSwitch: () => null }));
 import HomePage from "../app/[locale]/page";

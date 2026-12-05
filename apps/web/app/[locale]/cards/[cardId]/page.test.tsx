@@ -7,9 +7,10 @@ import CardDetailLayout from "./layout";
 import CardDetailPage from "./page";
 
 vi.mock("@/lib/selection-state", () => ({
-  loadSelectionState: async () => ({ compared: [] }),
+  loadSelectionState: async () => ({ compared: [], signedIn: false, savedIds: new Set() }),
 }));
 vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
+vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
 vi.mock("@sift/db", () => ({ findPublishedCardById: vi.fn() }));
 vi.mock("@/lib/fonts", () => ({ fontVariables: "" }));
 vi.mock("@/components/LocaleSwitch", () => ({ LocaleSwitch: () => null }));

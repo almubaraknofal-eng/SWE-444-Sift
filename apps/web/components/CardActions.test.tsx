@@ -6,10 +6,11 @@ import { getTranslator } from "@/lib/i18n";
 import type { SelectionState } from "@/lib/selection-state";
 
 vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
+vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
 
 const t = getTranslator("en");
 const four = ["a", "b", "c", "d"].map((id) => ({ id, name: `Card ${id}`, bankName: "Bank" }));
-const none: SelectionState = { compared: [] };
+const none: SelectionState = { compared: [], signedIn: false, savedIds: new Set() };
 
 function render(selection: SelectionState, cardId = "z") {
   return renderToStaticMarkup(
@@ -32,22 +33,35 @@ describe("<CardActions>", () => {
   });
 
   it("offers to remove a card that is selected", () => {
-    const html = render({ compared: four.slice(0, 1) }, "a");
+    const html = render({ ...none, compared: four.slice(0, 1) }, "a");
     expect(html).toContain('name="intent" value="remove"');
     expect(html).toContain(">Remove from comparison<");
   });
 
   it("says the comparison is full, but keeps the button usable so the limit is explained", () => {
-    const html = render({ compared: four });
+    const html = render({ ...none, compared: four });
     expect(html).toContain(">Comparison full<");
     expect(html).toContain('aria-disabled="true"');
     expect(html).not.toMatch(/<button[^>]* disabled=""/);
   });
 
   it("still lets one of the four selected cards be removed when the comparison is full", () => {
-    const html = render({ compared: four }, "b");
+    const html = render({ ...none, compared: four }, "b");
     expect(html).toContain(">Remove from comparison<");
     expect(html).not.toContain("aria-disabled");
+  });
+
+  it("asks a signed-out visitor to sign in and come back to the same card", () => {
+    const html = render(none);
+    expect(html).toContain('href="/en/login?returnTo=%2Fen%2Fcards%2Fz"');
+    expect(html).toContain(">Sign in to save<");
+  });
+
+  it("lets a signed-in user save, then remove, a card", () => {
+    expect(render({ ...none, signedIn: true })).toContain(">Save to shortlist<");
+    const saved = render({ ...none, signedIn: true, savedIds: new Set(["z"]) });
+    expect(saved).toContain(">Remove from shortlist<");
+    expect(saved).toContain('name="intent" value="remove"');
   });
 });
 

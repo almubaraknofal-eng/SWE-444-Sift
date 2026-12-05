@@ -237,7 +237,8 @@
     "pageErrorTitle": "Let’s try that again",
     "pageErrorDescription": "We couldn’t load this page right now. Please try again or return to the catalogue.",
     "retry": "Try again",
-    "publicNavigation": "Account navigation"
+    "publicNavigation": "Account navigation",
+    "shortlist": "My shortlist"
   },
   "admin": {
     "eyebrow": "Sift administration",
@@ -461,5 +462,20 @@
     "tierMinSpend": "Minimum spend",
     "tierCap": "Cap",
     "sourceLink": "Bank’s product page"
+  },
+  "shortlist": {
+    "save": "Save to shortlist",
+    "remove": "Remove from shortlist",
+    "saved": "Saved",
+    "signInToSave": "Sign in to save",
+    "title": "My shortlist",
+    "intro": "Cards you saved, newest first. Your shortlist is kept with your account, on any device.",
+    "count": "Saved cards: {count}",
+    "empty": "Your shortlist is empty. Save cards from the catalogue to find them here later.",
+    "browse": "Browse cards",
+    "unavailable": "No longer available",
+    "unavailableNote": "This card is no longer published, so its details are hidden. You can remove it from your list.",
+    "unnamed": "A card that is no longer published",
+    "removeNamed": "Remove {name} from shortlist"
   }
 }

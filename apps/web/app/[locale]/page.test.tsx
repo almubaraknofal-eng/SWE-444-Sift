@@ -18,9 +18,10 @@ beforeEach(() => {
 });
 
 vi.mock("@/lib/selection-state", () => ({
-  loadSelectionState: async () => ({ compared: [] }),
+  loadSelectionState: async () => ({ compared: [], signedIn: false, savedIds: new Set() }),
 }));
 vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
+vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
 vi.mock("@sift/db", () => ({ findPublishedCardsForList: vi.fn(), countPublishedCards: vi.fn() }));
 vi.mock("@/components/LocaleSwitch", () => ({ LocaleSwitch: () => null }));
 

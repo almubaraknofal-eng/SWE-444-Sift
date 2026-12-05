@@ -1,4 +1,7 @@
+import Link from "next/link";
 import { updateComparison } from "@/app/[locale]/compare/actions";
+import { updateShortlist } from "@/app/[locale]/shortlist/actions";
+import { authHref } from "@/lib/auth/return-to";
 import { COMPARE_LIMIT } from "@/lib/compare";
 import type { Locale, Translator } from "@/lib/i18n";
 import type { SelectionState } from "@/lib/selection-state";
@@ -20,13 +23,15 @@ type Props = {
 };
 
 /**
- * The per-card controls: "Add to comparison" (SFT-35). A plain form posting to a server action,
- * so it works without JavaScript and the page re-renders with the new state. Server component.
+ * The per-card controls: "Add to comparison" (SFT-35) and "Save to shortlist" (SFT-42). Both are
+ * plain forms posting to server actions, so they work without JavaScript and the page re-renders
+ * with the new state. Server component.
  */
 export function CardActions(props: Props) {
   return (
     <div className="flex flex-wrap gap-2">
       <CompareButton {...props} />
+      <ShortlistButton {...props} />
     </div>
   );
 }
@@ -47,6 +52,37 @@ function CompareButton({ locale, t, cardId, cardName, returnTo, selection }: Pro
         type="submit"
         className={selected ? activeButton : actionButton}
         aria-disabled={full || undefined}
+        aria-label={`${label}: ${cardName}`}
+      >
+        {label}
+      </button>
+    </form>
+  );
+}
+
+function ShortlistButton({ locale, t, cardId, cardName, returnTo, selection }: Props) {
+  if (!selection.signedIn) {
+    return (
+      <Link
+        href={authHref("login", returnTo, locale)}
+        className={actionButton}
+        aria-label={`${t("shortlist.signInToSave")}: ${cardName}`}
+      >
+        {t("shortlist.signInToSave")}
+      </Link>
+    );
+  }
+  const saved = selection.savedIds.has(cardId);
+  const label = saved ? t("shortlist.remove") : t("shortlist.save");
+  return (
+    <form action={updateShortlist}>
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="cardId" value={cardId} />
+      <input type="hidden" name="returnTo" value={returnTo} />
+      <input type="hidden" name="intent" value={saved ? "remove" : "add"} />
+      <button
+        type="submit"
+        className={saved ? activeButton : actionButton}
         aria-label={`${label}: ${cardName}`}
       >
         {label}

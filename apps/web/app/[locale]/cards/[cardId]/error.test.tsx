@@ -6,9 +6,10 @@ import CardDetailError from "./error";
 import CardDetailPage from "./page";
 
 vi.mock("@/lib/selection-state", () => ({
-  loadSelectionState: async () => ({ compared: [] }),
+  loadSelectionState: async () => ({ compared: [], signedIn: false, savedIds: new Set() }),
 }));
 vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
+vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
 vi.mock("@sift/db", () => ({ findPublishedCardById: vi.fn() }));
 
 describe("card detail server-render retry", () => {

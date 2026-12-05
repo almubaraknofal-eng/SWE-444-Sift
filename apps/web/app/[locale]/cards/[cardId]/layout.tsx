@@ -27,7 +27,7 @@ export default async function CardDetailLayout({
           ariaLabel={t("localeSwitch.ariaLabel")}
         />
       </header>
-      <main className="w-full max-w-3xl pt-6 pb-16">
+      <main id="main" className="w-full max-w-3xl pt-6 pb-16">
         <CardDetailFeedbackProvider
           copy={{
             loading: t("cardDetail.loading"),

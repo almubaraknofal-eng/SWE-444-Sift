@@ -10,9 +10,10 @@ import { getTranslator, type MessageKey } from "./i18n";
 
 // next/font is transformed by Next at build time; no font download is needed in unit tests.
 vi.mock("@/lib/selection-state", () => ({
-  loadSelectionState: async () => ({ compared: [] }),
+  loadSelectionState: async () => ({ compared: [], signedIn: false, savedIds: new Set() }),
 }));
 vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
+vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
 vi.mock("@/lib/fonts", () => ({ fontVariables: "" }));
 vi.mock("@sift/db", () => ({
   findPublishedCardsForList: vi.fn().mockResolvedValue([]),
