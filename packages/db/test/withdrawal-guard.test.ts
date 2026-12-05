@@ -97,7 +97,9 @@ test(
       const firstBank = await bank("first");
       const secondBank = await bank("second");
       const missing = await card(firstBank, `${gold}?utm_source=legacy`);
-      const similarlyNamed = await card(firstBank, otherUrls[0]!, 1);
+      const [silver] = otherUrls;
+      assert.ok(silver);
+      const similarlyNamed = await card(firstBank, silver, 1);
       const foreign = await card(secondBank, gold, 2);
       const assertCounter = async (expected: number) => {
         const row = await storedCard(missing.id);
@@ -201,7 +203,8 @@ test(
           assert.equal(returning.outcome.status, "succeeded");
           await assertCounter(0);
           assert.equal((await storedCard(similarlyNamed.id)).consecutiveAbsences, 1);
-          assert.ok((await storedCard(missing.id)).lastSeenAt! > publishedAt);
+          const { lastSeenAt } = await storedCard(missing.id);
+          assert.ok(lastSeenAt && lastSeenAt > publishedAt);
           await assess(firstBank, otherUrls, { uncertainUrls: [gold] });
           await assess(firstBank, otherUrls, { coversUrl: (url) => url !== gold });
           await assertCounter(0);
