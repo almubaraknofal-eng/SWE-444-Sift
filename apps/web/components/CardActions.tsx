@@ -23,9 +23,9 @@ type Props = {
 };
 
 /**
- * "Add to comparison" (SFT-35) and "Save to shortlist" (SFT-42) for one card. Both are plain forms
- * posting to server actions, so they work without JavaScript and the page re-renders with the new
- * state. Server component.
+ * The per-card controls: "Add to comparison" (SFT-35) and "Save to shortlist" (SFT-42). Both are
+ * plain forms posting to server actions, so they work without JavaScript and the page re-renders
+ * with the new state. Server component.
  */
 export function CardActions(props: Props) {
   return (
@@ -39,6 +39,7 @@ export function CardActions(props: Props) {
 function CompareButton({ locale, t, cardId, cardName, returnTo, selection }: Props) {
   const selected = selection.compared.some((card) => card.id === cardId);
   const full = !selected && selection.compared.length >= COMPARE_LIMIT;
+  const label = selected ? t("compare.remove") : full ? t("compare.fullButton") : t("compare.add");
   return (
     <form action={updateComparison}>
       <input type="hidden" name="locale" value={locale} />
@@ -51,9 +52,9 @@ function CompareButton({ locale, t, cardId, cardName, returnTo, selection }: Pro
         type="submit"
         className={selected ? activeButton : actionButton}
         aria-disabled={full || undefined}
-        aria-label={`${selected ? t("compare.remove") : full ? t("compare.fullButton") : t("compare.add")}: ${cardName}`}
+        aria-label={`${label}: ${cardName}`}
       >
-        {selected ? t("compare.remove") : full ? t("compare.fullButton") : t("compare.add")}
+        {label}
       </button>
     </form>
   );
@@ -72,6 +73,7 @@ function ShortlistButton({ locale, t, cardId, cardName, returnTo, selection }: P
     );
   }
   const saved = selection.savedIds.has(cardId);
+  const label = saved ? t("shortlist.remove") : t("shortlist.save");
   return (
     <form action={updateShortlist}>
       <input type="hidden" name="locale" value={locale} />
@@ -81,9 +83,9 @@ function ShortlistButton({ locale, t, cardId, cardName, returnTo, selection }: P
       <button
         type="submit"
         className={saved ? activeButton : actionButton}
-        aria-label={`${saved ? t("shortlist.remove") : t("shortlist.save")}: ${cardName}`}
+        aria-label={`${label}: ${cardName}`}
       >
-        {saved ? t("shortlist.remove") : t("shortlist.save")}
+        {label}
       </button>
     </form>
   );

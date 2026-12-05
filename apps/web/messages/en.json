@@ -454,11 +454,11 @@
       "eligibility": "Eligibility requirements",
       "source": "Official source",
       "verified": "Last verified",
-      "tier": "Reward tier {number}"
+      "tier": "Reward: {category}",
+      "tierLevel": "Reward: {category}, level {number}"
     },
     "shariaYes": "Sharia-compliant",
     "shariaNo": "Not Sharia-compliant",
-    "noTier": "No tier {number}",
     "tierMinSpend": "Minimum spend",
     "tierCap": "Cap",
     "sourceLink": "Bank’s product page"

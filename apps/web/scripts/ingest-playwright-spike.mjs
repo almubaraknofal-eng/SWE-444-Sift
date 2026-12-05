@@ -1,6 +1,9 @@
 /**
- * SFT-55: Local-only headless browser learning spike.
- * Run: pnpm --filter @sift/web exec node scripts/ingest-playwright-spike.mjs
+ * SFT-55 LEARNING DEMO, not production code. It is not imported by the web app, not part of
+ * `next build`, and not run by CI. It reuses the @playwright/test devDependency apps/web already
+ * has for its auth e2e tests, so it adds no dependency. It serves synthetic fixtures on 127.0.0.1
+ * and blocks every other request: never point it at a real bank.
+ * Run: pnpm --filter @sift/web exec node scripts/ingest-playwright-spike.mjs [--mode=static|rendered|never-idle]
  */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -74,7 +77,13 @@ try {
       const staticMarkup = originalHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
       const hadCardBefore = /<article\b[^>]*data-card="true"/i.test(staticMarkup);
       const hasCardAfter = (await page.locator('[data-card="true"]').count()) > 0;
-      console.log(JSON.stringify({ mode, hadCardBefore, hasCardAfter }));
+      // Rendered HTML = the live DOM serialised, after scripts ran. Works even after a timeout.
+      const renderedHtml = await page.content();
+      const renderedHtmlHasCard = renderedHtml.includes('data-card="true"');
+      console.log(JSON.stringify({ mode, hadCardBefore, hasCardAfter, renderedHtmlHasCard }));
+      if (hasCardAfter !== renderedHtmlHasCard) {
+        throw new Error("page.content() disagrees with the live DOM");
+      }
       if (mode === "rendered" && (hadCardBefore || !hasCardAfter)) {
         throw new Error("Client-rendering demonstration did not pass");
       }

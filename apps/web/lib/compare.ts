@@ -1,4 +1,5 @@
-import type { Locale } from "@sift/schema";
+import { safeReturnTo } from "@/lib/auth/return-to";
+import type { Locale } from "@/lib/locale";
 
 /**
  * Card comparison (SFT-35). A visitor needs no account, so the selection lives in one cookie:
@@ -73,20 +74,15 @@ export function inSelectionOrder<T extends { id: string }>(ids: string[], rows: 
 }
 
 /**
- * Where a form returns the visitor after a change: a path on this site in the same locale, or the
- * catalogue. Never another site, never a protocol-relative or backslash URL.
+ * Where a comparison form returns the visitor after a change. This reuses the same
+ * same-origin validator as sign-in (`safeReturnTo`, SFT-39): another site, a protocol-relative or
+ * backslash URL, control characters and encoded separators are all refused. The only difference
+ * is the fallback: the catalogue rather than the account page, since these forms are public.
  */
-export function safeLocalPath(value: unknown, locale: Locale): string {
-  const fallback = `/${locale}`;
-  if (typeof value !== "string" || value.length > 2048) return fallback;
-  if (!value.startsWith(`/${locale}`)) return fallback;
-  const next = value.charAt(locale.length + 1);
-  if (next !== "" && next !== "/" && next !== "?" && next !== "#") return fallback;
-  if (value.startsWith("//") || value.includes("\\")) return fallback;
-  if (Array.from(value).some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) {
-    return fallback;
-  }
-  return value;
+export function returnPath(value: unknown, locale: Locale): string {
+  const accountFallback = `/${locale}/account`;
+  const safe = safeReturnTo(value, locale);
+  return safe === accountFallback && value !== accountFallback ? `/${locale}` : safe;
 }
 
 /** The current page as a return path: `/ar/cards/x` or `/en?sort=fee&reward=cashback`. */
@@ -109,4 +105,50 @@ export function currentPath(
  */
 export function rowDiffers(keys: string[]): boolean {
   return keys.length > 1 && new Set(keys).size > 1;
+}
+
+/** One reward-tier row of the comparison: the same spending category (and level) on every card. */
+export interface AlignedTierRow<T> {
+  category: string;
+  /** 1-based position among a card's tiers in this category (for spend-based levels). */
+  level: number;
+  /** How many levels this category has on the card with the most; 1 means "no levels". */
+  levels: number;
+  /** The matching tier on each card, in card order; undefined when that card has none. */
+  tiers: (T | undefined)[];
+}
+
+/**
+ * Line reward tiers up across cards (SFT-36) so each row compares like with like: dining with
+ * dining, the second general-spending level with the second, rather than "tier 1 with tier 1"
+ * when those are different categories. Categories keep the order they first appear in (cards in
+ * selection order, tiers in each card's published order); levels inside a category stay in order.
+ */
+export function alignRewardTiers<T extends { spendingCategory: string }>(
+  cards: T[][],
+): AlignedTierRow<T>[] {
+  const order: string[] = [];
+  const levels = new Map<string, number>();
+  const placed = cards.map((tiers) => {
+    const seen = new Map<string, number>();
+    const byKey = new Map<string, T>();
+    for (const tier of tiers) {
+      const category = tier.spendingCategory;
+      const level = (seen.get(category) ?? 0) + 1;
+      seen.set(category, level);
+      byKey.set(`${category}#${level}`, tier);
+      if (!order.includes(category)) order.push(category);
+      levels.set(category, Math.max(levels.get(category) ?? 0, level));
+    }
+    return byKey;
+  });
+  return order.flatMap((category) => {
+    const count = levels.get(category) ?? 1;
+    return Array.from({ length: count }, (_, index) => ({
+      category,
+      level: index + 1,
+      levels: count,
+      tiers: placed.map((byKey) => byKey.get(`${category}#${index + 1}`)),
+    }));
+  });
 }

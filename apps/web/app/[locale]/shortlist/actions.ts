@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { addToShortlist, removeFromShortlist } from "@sift/db";
 import { AccessDenied, requireUser, type Identity } from "@/lib/auth/guards";
 import { authHref } from "@/lib/auth/return-to";
-import { isCardId, safeLocalPath } from "@/lib/compare";
+import { isCardId, returnPath } from "@/lib/compare";
 import { isLocale } from "@/lib/locale";
 
 /**
@@ -19,7 +19,7 @@ export async function updateShortlist(form: FormData): Promise<void> {
   if (typeof locale !== "string" || !isLocale(locale)) redirect("/");
   const intent = form.get("intent");
   const cardId = form.get("cardId");
-  const returnTo = safeLocalPath(form.get("returnTo"), locale);
+  const returnTo = returnPath(form.get("returnTo"), locale);
 
   let identity: Identity;
   try {

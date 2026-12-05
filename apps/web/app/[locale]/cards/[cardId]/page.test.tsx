@@ -124,7 +124,7 @@ describe("card detail route", () => {
       vi.mocked(findPublishedCardById).mockResolvedValue(card);
       const result = CardDetailPage({ params: Promise.resolve({ locale: "en", cardId: "card" }) });
       if (name?.trim()) {
-        // The page wraps the detail with the compare/shortlist controls; find the detail itself.
+        // The page wraps the detail with the comparison controls; find the detail itself.
         const children = [(await result).props.children].flat() as {
           props?: Record<string, unknown>;
         }[];

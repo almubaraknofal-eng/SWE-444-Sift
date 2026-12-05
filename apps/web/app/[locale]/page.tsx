@@ -43,7 +43,7 @@ export const dynamic = "force-dynamic";
  * (lib/sort.ts), which SQL cannot do cheaply; only one page of cards is sent to the browser.
  * The filter form has no `page` field, so applying a filter or a sort always starts at page 1.
  *
- * Each card can be added to the comparison (SFT-35) or saved to a shortlist (SFT-42); the tray
+ * Each card can be added to the comparison (SFT-35); the tray
  * above the list shows the current comparison selection.
  */
 export default async function HomePage({
@@ -100,7 +100,7 @@ export default async function HomePage({
           ariaLabel={t("localeSwitch.ariaLabel")}
         />
       </header>
-      <main id="main" className="flex flex-1 flex-col gap-10 pt-10 pb-16">
+      <main className="flex flex-1 flex-col gap-10 pt-10 pb-16">
         <div>
           {/* Marketing headline (32px): the only place the display serif is used. */}
           <h1 className="font-display text-h1 text-start">{t("home.title")}</h1>

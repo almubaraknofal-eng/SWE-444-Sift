@@ -9,7 +9,7 @@ import {
   isCardId,
   parseCompareCookie,
   removeFromCompare,
-  safeLocalPath,
+  returnPath,
   serializeCompare,
   type CompareChange,
 } from "@/lib/compare";
@@ -28,7 +28,7 @@ export async function updateComparison(form: FormData): Promise<void> {
   if (typeof locale !== "string" || !isLocale(locale)) redirect("/");
   const intent = form.get("intent");
   const cardId = form.get("cardId");
-  const returnTo = safeLocalPath(form.get("returnTo"), locale);
+  const returnTo = returnPath(form.get("returnTo"), locale);
 
   const jar = await cookies();
   const ids = parseCompareCookie(jar.get(COMPARE_COOKIE)?.value);

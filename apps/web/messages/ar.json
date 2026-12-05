@@ -454,11 +454,11 @@
       "eligibility": "متطلبات الأهلية",
       "source": "المصدر الرسمي",
       "verified": "آخر تحقق",
-      "tier": "شريحة المكافأة {number}"
+      "tier": "المكافأة: {category}",
+      "tierLevel": "المكافأة: {category}، المستوى {number}"
     },
     "shariaYes": "متوافقة مع أحكام الشريعة",
     "shariaNo": "غير متوافقة مع أحكام الشريعة",
-    "noTier": "لا توجد شريحة {number}",
     "tierMinSpend": "الحد الأدنى للإنفاق",
     "tierCap": "الحد الأقصى",
     "sourceLink": "صفحة البطاقة لدى البنك"

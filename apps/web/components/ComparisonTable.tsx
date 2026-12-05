@@ -6,7 +6,7 @@ import { updateComparison } from "@/app/[locale]/compare/actions";
 import { Riyal } from "@/components/Riyal";
 import { RewardRateValue } from "@/components/RewardRateValue";
 import { cardHref } from "@/lib/catalogue";
-import { rowDiffers } from "@/lib/compare";
+import { alignRewardTiers, rowDiffers } from "@/lib/compare";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Locale, Translator } from "@/lib/i18n";
 import { formatRate, summarizeRewardRate } from "@/lib/sort";
@@ -137,12 +137,16 @@ export function buildComparisonRows(cards: Card[], t: Translator, locale: Locale
     },
   ];
 
-  const tierCount = Math.max(0, ...cards.map((card) => card.rewardTiers.length));
-  for (let index = 0; index < tierCount; index++) {
+  // One row per spending category (and spend level within it), so like is compared with like.
+  for (const aligned of alignRewardTiers(cards.map((card) => card.rewardTiers))) {
+    const category = t(`rewardTiers.category.${aligned.category as Tier["spendingCategory"]}`);
     rows.push({
-      id: `tier-${index + 1}`,
-      label: t("compare.row.tier", { number: index + 1 }),
-      cells: cards.map((card) => tierCell(card.rewardTiers[index], index + 1, t, locale)),
+      id: `tier-${aligned.category}-${aligned.level}`,
+      label:
+        aligned.levels > 1
+          ? t("compare.row.tierLevel", { category, number: aligned.level })
+          : t("compare.row.tier", { category }),
+      cells: aligned.tiers.map((tier) => (tier ? tierCell(tier, t, locale) : notPublished)),
     });
   }
 
@@ -196,8 +200,7 @@ export function buildComparisonRows(cards: Card[], t: Translator, locale: Locale
  * Everything uses the full text colour: muted grey fails WCAG AA contrast on a shaded
  * "Differs" row.
  */
-function tierCell(tier: Tier | undefined, number: number, t: Translator, locale: Locale): Cell {
-  if (!tier) return { key: "none", content: t("compare.noTier", { number }) };
+function tierCell(tier: Tier, t: Translator, locale: Locale): Cell {
   const unpublished = t("catalogue.notPublished");
   const rate = Number(tier.rate.toString());
   const minSpend = amount(tier.minSpend);
@@ -301,7 +304,7 @@ export function ComparisonTable({ locale, t, cards }: Props) {
             <tr className="border-b border-line align-bottom">
               <th
                 scope="col"
-                className="sticky start-0 z-10 w-36 min-w-36 bg-white p-3 text-start font-semibold text-platinum-deep sm:w-52 sm:min-w-52"
+                className="sticky start-0 z-10 w-36 min-w-36 border-e border-line bg-white p-3 text-start font-semibold text-platinum-deep sm:w-52 sm:min-w-52"
               >
                 {t("compare.attribute")}
               </th>
@@ -347,7 +350,7 @@ export function ComparisonTable({ locale, t, cards }: Props) {
                 <tr key={row.id} className={`border-b border-line align-top ${shade}`}>
                   <th
                     scope="row"
-                    className={`sticky start-0 z-10 w-36 min-w-36 p-3 text-start font-semibold sm:w-52 sm:min-w-52 ${shade}`}
+                    className={`sticky start-0 z-10 w-36 min-w-36 border-e border-line p-3 text-start font-semibold sm:w-52 sm:min-w-52 ${shade}`}
                   >
                     <span className="block">{row.label}</span>
                     {differs && (
