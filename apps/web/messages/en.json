@@ -251,7 +251,6 @@
     "dashboard": "Dashboard",
     "cardsNav": "Cards",
     "requestsNav": "Requests",
-    "runsNav": "Crawl runs",
     "banksNav": "Banks",
     "crawlRunsNav": "Crawl runs",
     "crawlRuns": {
@@ -605,43 +604,6 @@
         "approved": "Withdrawal approved. The card is archived and no longer public.",
         "rejected": "Withdrawal rejected. The card stays published."
       }
-    },
-    "runs": {
-      "heading": "Crawl runs",
-      "description": "Every crawl the worker ran, newest first. Numbers in brackets compare a run with the bank's previous successful run, so a shrinking catalogue can be told apart from a broken crawl.",
-      "bank": "Bank",
-      "allBanks": "All banks",
-      "apply": "Apply",
-      "empty": "No crawl has run yet.",
-      "colBank": "Bank",
-      "colStarted": "Started",
-      "colStatus": "Status",
-      "colPages": "Pages fetched",
-      "colFound": "Card pages found",
-      "colRequests": "Requests created",
-      "colErrors": "Errors",
-      "trigger": {
-        "scheduled": "Scheduled",
-        "manual": "Manual"
-      },
-      "status": {
-        "running": "Running",
-        "succeeded": "Succeeded",
-        "failed": "Failed",
-        "aborted_guard": "Suspect: stopped by the guard"
-      },
-      "deltaHint": "(+n / −n): difference from the bank's previous successful run.",
-      "back": "Back to crawl runs",
-      "finished": "finished",
-      "measure": "Measure",
-      "thisRun": "This run",
-      "previous": "Previous successful run",
-      "noPrevious": "No earlier successful run",
-      "rejected": "URLs rejected by discovery",
-      "pending": "URLs left undecided",
-      "errorsHeading": "Errors",
-      "noErrors": "No errors.",
-      "moreErrors": "{count} more errors were counted but not stored."
     }
   },
   "compare": {

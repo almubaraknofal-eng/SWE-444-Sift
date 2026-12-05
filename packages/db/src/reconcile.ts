@@ -6,15 +6,19 @@
  *   successful run is SUSPECT. Nothing is refreshed, no absence counts, the run is marked
  *   `aborted_guard` and the administrator is alerted. One broken crawl never archives anything.
  * - A published card whose page was found: its absence count resets. If the page's content hash
- *   equals the hash of the page the card was approved from, nothing changed and the card's
- *   verification date is refreshed to this check (S-20). A changed page is reported, not applied.
+ *   equals the hash of the page the card was approved from, nothing changed: the card's
+ *   verification date is refreshed to this check (S-20) and the page is not extracted again
+ *   (S-49). A page with another hash is extracted, and recordExtraction (SFT-66) either queues a
+ *   field change or finds no semantic difference, in which case the caller refreshes it too.
  * - A published card whose page was not found: its absence count goes up. At three in a row a
  *   withdrawal request is raised for an administrator (S-36). Nothing is archived automatically.
- * - Pages that match no card are new: only those are extracted into new-card requests, marked as
- *   coming from a first crawl or a re-check (S-37).
+ * - Pages of the bank's draft or archived cards are not extracted: they are not new cards, and
+ *   there is no published card to change. Every other page is extracted, marked as coming from a
+ *   first crawl or a re-check (S-37).
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { cardPageKey } from "@sift/schema";
+import { discoveryIdentityUrl } from "./card-identity.js";
 import { prisma } from "./client.js";
 
 export const ABSENCES_FOR_WITHDRAWAL = 3;
@@ -23,6 +27,8 @@ export const COLLAPSE_THRESHOLD = 0.6;
 
 export interface FoundPage {
   url: string;
+  /** Other URLs that led to the same page in this run (S-43). */
+  duplicateUrls?: string[];
   /** sha256 of the page as fetched (contentHash in pending-requests.ts), or null if not fetched. */
   contentHash: string | null;
 }
@@ -39,13 +45,13 @@ export type ReconcileResult =
   | {
       suspect: true;
       reason: string;
-      /** Keys of the bank's cards, so the caller still does not re-queue them as new. */
-      knownKeys: Set<string>;
+      /** Page keys (cardIdentityKey) not to extract: unchanged or not published. */
+      skipKeys: Set<string>;
       origin: "first_crawl" | "recheck";
     }
   | {
       suspect: false;
-      knownKeys: Set<string>;
+      skipKeys: Set<string>;
       origin: "first_crawl" | "recheck";
       refreshed: string[];
       changed: string[];
@@ -59,12 +65,25 @@ export function isCollapsed(found: number, lastSuccessful: number | null): boole
   return found < lastSuccessful * COLLAPSE_THRESHOLD;
 }
 
+/** The key a found page and a card's canonical URL are matched by: SFT-66's card identity URL. */
+export function cardIdentityKey(url: string): string {
+  try {
+    return discoveryIdentityUrl(url) ?? cardPageKey(url);
+  } catch {
+    return url;
+  }
+}
+
 export async function reconcileBankRun(
   input: { bankId: string; runId: string; found: FoundPage[]; now?: Date },
   db: PrismaClient = prisma,
 ): Promise<ReconcileResult> {
   const now = input.now ?? new Date();
-  const foundByKey = new Map(input.found.map((page) => [cardPageKey(page.url), page]));
+  const foundByKey = new Map(
+    input.found.flatMap((page) =>
+      [page.url, ...(page.duplicateUrls ?? [])].map((url) => [cardIdentityKey(url), page] as const),
+    ),
+  );
   const cards = await db.card.findMany({
     where: { bankId: input.bankId },
     select: {
@@ -75,15 +94,19 @@ export async function reconcileBankRun(
       source: { select: { url: true, contentHash: true } },
     },
   });
-  const keyOf = (url: string) => {
-    try {
-      return cardPageKey(url);
-    } catch {
-      return url;
-    }
+  const keyOf = cardIdentityKey;
+  const unchangedPage = (card: (typeof cards)[number]) => {
+    const page = foundByKey.get(keyOf(card.canonicalUrl));
+    return Boolean(
+      page?.contentHash && card.source.contentHash && page.contentHash === card.source.contentHash,
+    );
   };
-  // Every card the bank has, in any status, is known: a draft or archived card is not "new".
-  const knownKeys = new Set(cards.map((card) => keyOf(card.canonicalUrl)));
+  // Not extracted: a draft or archived card's page, and a published card's unchanged page.
+  const skipKeys = new Set(
+    cards
+      .filter((card) => card.status !== "published" || unchangedPage(card))
+      .map((card) => keyOf(card.canonicalUrl)),
+  );
   const lastSuccessful = await db.crawlRun.findFirst({
     where: { bankId: input.bankId, status: "succeeded", id: { not: input.runId } },
     orderBy: { startedAt: "desc" },
@@ -95,7 +118,7 @@ export async function reconcileBankRun(
     return {
       suspect: true,
       reason: `found ${input.found.length} card page(s), last successful run found ${lastSuccessful?.candidatesFound}`,
-      knownKeys,
+      skipKeys,
       origin,
     };
   }
@@ -108,10 +131,7 @@ export async function reconcileBankRun(
     for (const card of cards.filter((c) => c.status === "published")) {
       const page = foundByKey.get(keyOf(card.canonicalUrl));
       if (page) {
-        const unchanged =
-          page.contentHash !== null &&
-          card.source.contentHash !== null &&
-          page.contentHash === card.source.contentHash;
+        const unchanged = unchangedPage(card);
         await tx.card.update({
           where: { id: card.id },
           data: {
@@ -132,7 +152,24 @@ export async function reconcileBankRun(
       }
     }
   });
-  return { suspect: false, knownKeys, origin, refreshed, changed, absent, withdrawalRequests };
+  return { suspect: false, skipKeys, origin, refreshed, changed, absent, withdrawalRequests };
+}
+
+/**
+ * Refresh the verification date of published cards whose page was re-read and found to say the
+ * same thing (S-20): the semantic check, for pages whose bytes changed but whose terms did not.
+ */
+export async function markCardsVerified(
+  cardIds: readonly string[],
+  now: Date = new Date(),
+  db: PrismaClient = prisma,
+): Promise<number> {
+  if (cardIds.length === 0) return 0;
+  const { count } = await db.card.updateMany({
+    where: { id: { in: [...cardIds] }, status: "published" },
+    data: { verifiedAt: now },
+  });
+  return count;
 }
 
 async function raiseWithdrawal(

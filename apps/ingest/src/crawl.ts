@@ -5,9 +5,11 @@
  *   → crawl the bank's entry URLs politely (SFT-49), rendering shells in Chromium (SFT-51)
  *   → discover card pages (SFT-50) and store the discovery trail
  *   → fetch candidates the crawl did not reach (sitemap finds), one per canonical URL (S-43)
- *   → reconcile with the bank's cards: guard against a collapsed run, refresh unchanged cards,
- *     count absences and raise withdrawal requests (S-51, S-20; reconcile.ts in @sift/db)
- *   → extract each NEW page into a pending request (S-44/S-45/S-46/S-37), when configured
+ *   → reconcile with the bank's cards: guard against a collapsed run, refresh cards whose page is
+ *     byte-identical, count absences, raise withdrawal requests (S-51, S-20; reconcile.ts in @sift/db)
+ *   → extract every other page into a pending request: a new card, or a change to a published
+ *     card (S-44/S-45/S-46/S-37, SFT-66), when configured; a published card whose re-read page
+ *     says the same thing is verified (S-20)
  *   → close the run with its counts and every error with its URL (S-29)
  *
  * Nothing here publishes anything: every card waits for an administrator.
@@ -132,12 +134,12 @@ export interface BankCrawlerDeps {
   reconcile: (input: {
     bankId: string;
     runId: string;
-    found: Array<{ url: string; contentHash: string | null }>;
+    found: Array<{ url: string; duplicateUrls: string[]; contentHash: string | null }>;
   }) => Promise<
-    | { suspect: true; reason: string; knownKeys: Set<string>; origin: PageOrigin }
+    | { suspect: true; reason: string; skipKeys: Set<string>; origin: PageOrigin }
     | {
         suspect: false;
-        knownKeys: Set<string>;
+        skipKeys: Set<string>;
         origin: PageOrigin;
         refreshed: string[];
         changed: string[];
@@ -145,12 +147,19 @@ export interface BankCrawlerDeps {
         withdrawalRequests: string[];
       }
   >;
-  /** Store one extraction as a pending request; true when a new request was created. */
+  /** The key a page is matched to a card by (cardIdentityKey in @sift/db). */
+  identityKey: (url: string) => string;
+  /**
+   * Store one extraction as a pending request. `created` when a request was queued;
+   * `unchangedCardId` when the page belongs to a published card and says the same thing.
+   */
   record: (
     page: { url: string; html: string; duplicateUrls: string[]; origin: PageOrigin },
     extractor: Extractor,
     context: { bankId: string; runId: string; signal: AbortSignal },
-  ) => Promise<boolean>;
+  ) => Promise<{ created: boolean; unchangedCardId?: string }>;
+  /** Refresh the verification date of cards confirmed unchanged (markCardsVerified). */
+  markVerified: (cardIds: string[]) => Promise<unknown>;
   classifier?: CardPageClassifier;
   /** Created lazily for the run and closed after it. */
   renderer?: () => PageRenderer;
@@ -228,6 +237,7 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
         runId,
         found: candidates.map((c) => ({
           url: c.url,
+          duplicateUrls: c.duplicateUrls,
           contentHash: c.html === null ? null : sha256(c.html),
         })),
       });
@@ -248,9 +258,13 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
       }
 
       if (deps.extractor) {
-        // Only pages that match none of the bank's cards are new cards (S-37).
-        const newPages = inScope.filter((c) => !reconciled.knownKeys.has(pageKey(c.url)));
-        for (const candidate of newPages) {
+        // A candidate can stand for several URLs of one page (S-43): skip it if any is a skip key.
+        const toExtract = inScope.filter(
+          (c) =>
+            ![c.url, ...c.duplicateUrls].some((u) => reconciled.skipKeys.has(deps.identityKey(u))),
+        );
+        const verified: string[] = [];
+        for (const candidate of toExtract) {
           signal.throwIfAborted();
           if (candidate.html === null) continue; // its fetch error is already recorded
           try {
@@ -264,12 +278,15 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
               deps.extractor,
               { bankId: bank.id, runId, signal },
             );
-            if (created) requestsCreated += 1;
+            if (created.created) requestsCreated += 1;
+            if (created.unchangedCardId) verified.push(created.unchangedCardId);
           } catch (error) {
             if (signal.aborted) throw error;
             errors.push({ url: candidate.url, detail: `extraction: ${(error as Error).message}` });
           }
         }
+        // A suspect run refreshes nothing (S-51), even where a page was read correctly.
+        if (!suspect && verified.length > 0) await deps.markVerified(verified);
       }
 
       await deps.finishRun(runId, {

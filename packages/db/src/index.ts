@@ -74,7 +74,9 @@ export {
 export {
   ABSENCES_FOR_WITHDRAWAL,
   approveWithdrawal,
+  cardIdentityKey,
   COLLAPSE_THRESHOLD,
+  markCardsVerified,
   findWithdrawalRequest,
   isCollapsed,
   reconcileBankRun,
@@ -84,12 +86,5 @@ export {
   type WithdrawalPayload,
   type WithdrawalRequestDetail,
 } from "./reconcile.js";
-
-export {
-  findCrawlRun,
-  listCrawlRuns,
-  type CrawlRunDetail,
-  type CrawlRunRow,
-} from "./run-records.js";
 
 export * from "@prisma/client";

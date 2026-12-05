@@ -9,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import { contentHash } from "../src/pending-requests.js";
 import {
   approveWithdrawal,
+  markCardsVerified,
   findWithdrawalRequest,
   isCollapsed,
   reconcileBankRun,
@@ -105,7 +106,7 @@ test("reconciling runs with published cards", { skip }, async (t) => {
     return { result, now, runId: row.id };
   };
   const card = (id: string) => db.card.findUniqueOrThrow({ where: { id } });
-  const goldPage = { url: `${host}/cards/gold/?utm_source=x`, html: goldHtml };
+  const goldPage = { url: `${host}/cards/gold?utm_source=x`, html: goldHtml };
   const silverPage = { url: `${host}/cards/silver`, html: "<h1>Silver</h1><p>New fee</p>" };
 
   try {
@@ -115,7 +116,8 @@ test("reconciling runs with published cards", { skip }, async (t) => {
         const { result, now } = await run([goldPage, silverPage]);
         assert.equal(result.suspect, false);
         assert.equal(result.origin, "first_crawl");
-        assert.ok(result.knownKeys.has(`${host}/cards/gold`));
+        assert.ok(result.skipKeys.has(`${host}/cards/gold`), "unchanged: not re-extracted");
+        assert.ok(!result.skipKeys.has(`${host}/cards/silver`), "changed: extracted for SFT-66");
         assert.equal((await card(gold.id)).verifiedAt?.toISOString(), now.toISOString());
         assert.equal(
           (await card(silver.id)).verifiedAt?.toISOString(),
@@ -123,6 +125,15 @@ test("reconciling runs with published cards", { skip }, async (t) => {
           "silver's page changed: not verified until the change is reviewed",
         );
         if (!result.suspect) assert.deepEqual(result.changed, [silver.id]);
+      },
+    );
+
+    await t.test(
+      "a byte-changed page with the same terms is verified by the semantic check",
+      async () => {
+        const at = new Date("2026-12-31T00:00:00Z");
+        assert.equal(await markCardsVerified([silver.id], at, db), 1);
+        assert.equal((await card(silver.id)).verifiedAt?.toISOString(), at.toISOString());
       },
     );
 

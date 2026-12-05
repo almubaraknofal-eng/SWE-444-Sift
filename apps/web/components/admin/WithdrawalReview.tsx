@@ -105,7 +105,7 @@ export function WithdrawalReview({
               {request.runs.map((run) => (
                 <tr key={run.id} className="border-b border-line last:border-0">
                   <td className="p-3">
-                    <Link className={textLink} href={`/${locale}/admin/runs/${run.id}`}>
+                    <Link className={textLink} href={`/${locale}/admin/crawl-runs/${run.id}`}>
                       <bdi dir="ltr">{run.id}</bdi>
                     </Link>
                   </td>
