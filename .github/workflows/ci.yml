@@ -83,7 +83,9 @@ jobs:
       - name: Catalogue and review database checks (isolated PostgreSQL; test data removed)
         run: |
           pnpm --filter @sift/schema --filter @sift/db build
-          pnpm --filter @sift/web exec vitest run lib/catalogue-db.test.ts lib/admin/requests-db.test.ts
+          # One file at a time: the review test publishes cards the catalogue test would see.
+          pnpm --filter @sift/web exec vitest run lib/catalogue-db.test.ts
+          pnpm --filter @sift/web exec vitest run lib/admin/requests-db.test.ts
         env:
           SIFT_TEST_DATABASE: "1"
 
