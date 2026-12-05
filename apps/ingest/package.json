@@ -9,9 +9,16 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm build && node --test \"dist/**/*.test.js\""
+    "start": "node dist/main.js",
+    "start:once": "node dist/main.js --once",
+    "browser:check": "node dist/browser-check.js",
+    "smoke:long": "node dist/smoke-long.js",
+    "test": "tsc -p tsconfig.json && node --test \"dist/**/*.test.js\""
   },
   "dependencies": {
-    "@sift/schema": "workspace:*"
+    "@sift/db": "workspace:*",
+    "@sift/schema": "workspace:*",
+    "croner": "11.0.1",
+    "playwright": "1.65.1"
   }
 }

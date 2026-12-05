@@ -1,8 +1,13 @@
-# Deploying Sift (web app)
+# Deploying Sift
 
-Owner: **Abdullah (Lane A)**. Linear: [SFT-9](https://linear.app/swe444sift/issue/SFT-9).
+Owner: **Abdullah (Lane A)**. Linear: [SFT-9](https://linear.app/swe444sift/issue/SFT-9) (web), [SFT-52](https://linear.app/swe444sift/issue/SFT-52) and [SFT-53](https://linear.app/swe444sift/issue/SFT-53) (worker).
 
-This covers the public web app (`apps/web`) and its Postgres database. The ingest worker (`apps/ingest`) is **not** deployed here: it needs long-running crawls and a scheduler, and its host is decided in SFT-52. The web app never crawls; the worker never serves a page.
+Sift is deployed as two services that share only the database:
+
+- the public **web app** (`apps/web`) on **Vercel**, with its Postgres database on Neon: everything up to [Keeping Actions minutes under control](#keeping-actions-minutes-under-control);
+- the **ingestion worker** (`apps/ingest`) on **Railway**, a long-running process that crawls on a schedule: [Worker (Railway)](#worker-railway).
+
+The web app never crawls; the worker never serves a page.
 
 ## Decisions
 
@@ -111,3 +116,90 @@ Guards now in `.github/workflows/deploy.yml`:
 If a deploy takes more than about 5 minutes, open Vercel → Deployments and cancel anything stuck in **Building** or **Queued**. Then re-run the Deploy workflow, or push again.
 
 If CI says _"The job was not started because recent account payments have failed or your spending limit needs to be increased"_, the month's minutes are used up. Check GitHub → Settings → Billing.
+
+## Worker (Railway)
+
+Linear: [SFT-52](https://linear.app/swe444sift/issue/SFT-52) (service and scheduler) and [SFT-53](https://linear.app/swe444sift/issue/SFT-53) (Playwright). The Railway docs quoted below were checked on 29 November 2026.
+
+| Piece                                  | Where                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Worker process and scheduler           | `apps/ingest/src/main.ts` (entry), `runner.ts` (overlap guard), `shutdown.ts` (SIGTERM)    |
+| The scheduled job and the crawler seam | `apps/ingest/src/crawl-job.ts`, `apps/ingest/src/crawl.ts` (`runCrawlForBank`, for SFT-49) |
+| Image                                  | `apps/ingest/Dockerfile`, built from the repository root, with `.dockerignore`             |
+| Railway settings as code               | `.railway/railway.ts`                                                                      |
+| Image check in CI                      | `.github/workflows/worker-image.yml`, only on PRs that change the worker's inputs          |
+
+### Decisions
+
+**A long-lived process with an in-process scheduler, not a Railway cron service.** The worker starts once and stays up. Every `INGEST_CRON` tick (default `0 * * * *`, hourly, UTC) it reads the active banks and crawls the ones whose `crawl_cadence_days` have passed since their last `crawl_run`, one bank at a time. It serves no HTTP, so no request timeout applies to it: a crawl takes as long as it takes.
+
+- A Railway cron service would also work (it starts the container on a schedule and the command must exit), and it would cost less while idle. It was not chosen because SFT-52 asks for a long-lived process, because a later "crawl this bank now" button (`crawl_trigger = manual`) needs a process that is already running to pick the request up, and because Railway cron runs at most every 5 minutes, at times that "can vary by a few minutes". If cost ever matters more, the image already has a one-shot mode for that: `node dist/main.js --once` runs one due-banks check and exits (untested as a Railway cron start command).
+- **Overlap guard.** If a tick arrives while the previous run is still going, it is skipped and logged (`tick.skipped`, `overlap: true`), not queued. Across processes (for example the old and new container during a redeploy), a bank whose latest `crawl_run` is still `running` and less than 6 hours old is not started again. That second guard only works once the crawler writes `crawl_run` rows (SFT-49).
+- **Shutdown.** On SIGTERM the worker stops the scheduler, aborts the running job through an `AbortSignal` (the crawler is expected to stop between pages), waits up to `RAILWAY_DEPLOYMENT_DRAINING_SECONDS − 5 s`, disconnects from the database and exits 0. A second signal, or a hung shutdown, exits 1 at once. Railway's default draining time is **0 seconds** (SIGKILL straight after SIGTERM), so `.railway/railway.ts` sets it to 60. The image starts `node` directly under `tini`, not through `pnpm`, because Railway's Node guide notes that a package manager as the main process swallows SIGTERM.
+- **No health endpoint.** Railway healthchecks are optional, are only used to decide when a new deployment may take over, and are "not monitored after the deployment has gone live". The worker has nothing to serve, so it has no HTTP port at all. A crash ends the process, and the restart policy (`ON_FAILURE`, 10 retries) restarts it.
+- **Structured logs.** One JSON object per line on stdout with `message` and `level`, which Railway parses, so the log explorer can filter on any field, for example `@event:run.completed` or `@bank:alpha`.
+
+**Playwright browsers are baked into the image (SFT-53).** The Dockerfile starts from `mcr.microsoft.com/playwright:v1.65.1-noble`, which already contains Chromium (plus Firefox and WebKit) in `/ms-playwright` and every system library they need. `apps/ingest` depends on `playwright` (the library, not `@playwright/test`) pinned to exactly `1.65.1`, the same version as the image tag and as `@playwright/test` in `apps/web`, so the lockfile holds one `playwright-core`. Playwright never downloads a browser when it launches: a missing browser is an error. At startup the worker launches Chromium once, renders a `data:` URL and logs `browser.check.ok`, or exits if that fails. **Upgrading Playwright means changing the Dockerfile tag and the `playwright` version in `apps/ingest/package.json` in the same PR.**
+
+- **CI and Vercel never download browsers.** The `playwright` and `@playwright/test` packages have no install script (browsers only arrive through `playwright install`), and pnpm 10 runs install scripts only for the packages listed in `pnpm-workspace.yaml`. So `pnpm install` on CI and on Vercel stays as it was; no `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` is needed there. The Dockerfile still sets it, so the intent is explicit in the one place that runs Playwright.
+- The image's Node is **26** (the Playwright image ships it), while the repo pins 22 for development and CI. `engines` is `>=22`, the worker's code uses nothing version-specific, and the `worker-image` CI job runs the real image. Node 26 no longer bundles corepack, so the Dockerfile installs `pnpm@10.28.0` with npm.
+
+**Railway settings live in `.railway/railway.ts` (Infrastructure as Code), not `railway.json`.** Railway's per-service `railway.json` / `railway.toml` ("Config as Code") is deprecated: "New services cannot opt into Config as Code", and existing files stop being read on 2027-01-01. Its replacement is a TypeScript file applied with the Railway CLI (`railway config plan` / `apply`). Railway does not read it during deploys, so the settings take effect when someone applies it. The `railway` SDK it imports is a root dev dependency.
+
+**Plan: Hobby ($5 a month, $5 of usage included).** The Free plan cannot run this worker: Free services "sleep after 5 to 10 minutes without outbound traffic and wake on the next request", and the worker has no incoming requests to wake it, so it would miss its schedule. Free's $1 a month also covers only about 100 MB of RAM around the clock. The 30-day trial does not sleep services and is enough to demonstrate SFT-52 and SFT-53, but the worker stops when the trial ends. Free and Trial also cap images at 4 GB; the Playwright base image is about 1 GB compressed.
+
+**Migrations stay with the web deploy.** The worker never runs `prisma migrate`. `deploy.yml` applies migrations with the production direct URL before each web production deploy (checklist step 12). Railway may start the new worker before or after that step, which is one more reason to keep migrations backward-compatible (add first, remove in a later release).
+
+**Independent redeploys.** The two services share nothing except the database.
+
+- A push to `main` that only changes `apps/web/**` (or `docs/**`) matches none of the worker's watch patterns (`/apps/ingest/**`, `/packages/**`, `/package.json`, `/pnpm-lock.yaml`, `/pnpm-workspace.yaml`, `/tsconfig.base.json`, `/.dockerignore`), so Railway skips it. A dependency change for the web app still touches `pnpm-lock.yaml` and rebuilds the worker, which is harmless.
+- In the other direction, `deploy.yml` redeploys the web app after **every** green `ci` run on `main`, including worker-only changes, because `workflow_run` has no path filter. That rebuilds the same web code and does not touch Railway. It is left as it is: the migration step rides on that deploy, and a `packages/db` change must reach it.
+- Redeploying, restarting or rolling back the worker on Railway does not involve Vercel, and the reverse is also true.
+- With **Wait for CI** on, Railway waits until every GitHub Actions workflow on the commit has finished and skips the deploy if one failed. On `main` that includes the web _Deploy_ workflow, so a failed Vercel deploy also skips that commit's worker deploy. Redeploy the worker by hand if that happens.
+
+### Environment variables (Railway → `ingest-worker` → Variables)
+
+| Variable                              | Value                                                                                    | Secret?          |
+| ------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------- |
+| `DATABASE_URL`                        | The **production pooled** Neon URL: the same value as Vercel's Production `DATABASE_URL` | Yes, **seal it** |
+| `INGEST_CRON`                         | `0 * * * *` (set by `.railway/railway.ts`)                                               | No               |
+| `INGEST_SMOKE_MINUTES`                | Only while demonstrating SFT-52: `10`. Delete it afterwards                              | No               |
+| `INGEST_RUN_ON_START`                 | Optional, `true` to check for due banks right after each deploy                          | No               |
+| `INGEST_BROWSER_CHECK_ON_START`       | Optional, default `true`                                                                 | No               |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | Set by Railway from the draining time (60)                                               | No               |
+
+`apps/ingest/.env.example` documents the same variables with placeholders. The worker needs no GitHub secret and no Vercel setting.
+
+### Setup checklist (Abdullah)
+
+1. **Create the account:** railway.com → **Login → GitHub** as `sweabdullah`. Choose the **Hobby** plan (or start on the 30-day trial and upgrade before it ends; see Plan above).
+2. **Install the CLI** (version 5.42.1 or newer, which the IaC SDK requires): `npm i -g @railway/cli`, then `railway --version` and `railway login`.
+3. **Create an empty project and link the repo:** in the repository root run `railway init --name sift`. This creates the project and links this directory to it (the link is stored outside the repo).
+4. **Give Railway access to the repo:** install the [Railway GitHub App](https://github.com/apps/railway-app) on `sweabdullah` with _Only select repositories → SWE-444-Sift_. (Railway also offers this the first time a service needs the repo.) Autodeploy needs a project member with access to the repo, which you are.
+5. **Create the service from code:** on an up-to-date `main`, run `pnpm install`, then `railway config plan`. Expect exactly `+ Create service ingest-worker` and nothing to change or destroy. Then `railway config apply` and confirm. This sets the GitHub source (`main`, Wait for CI on), the Dockerfile builder and path, the watch paths, one replica, the restart policy, serverless off and the 60 s draining time.
+6. **Set the database URL:** dashboard → project `sift` → `ingest-worker` → **Variables** → **New Variable** `DATABASE_URL` = the production pooled Neon URL (copy it from Vercel → Settings → Environment Variables → Production, or from Neon). Then use the variable's 3-dot menu → **Seal**. Click **Deploy** on the staged changes.
+7. **Region (optional, Hobby only):** `ingest-worker` → Settings → Deploy → Regions → **EU West (Amsterdam)**, the closest Railway region to the Frankfurt database.
+8. **Check the settings landed:** `ingest-worker` → Settings shows Source repo `sweabdullah/SWE-444-Sift`, branch `main`, **Wait for CI** on, Root Directory empty, Builder **Dockerfile** with path `apps/ingest/Dockerfile`, the watch paths listed above, Serverless off, restart **On Failure** (10), draining 60 s, no healthcheck, no custom start command, no public domain. Don't generate a domain: the worker has nothing to serve.
+9. **First deploy:** if nothing deployed yet, press `Cmd/Ctrl + K` → **Deploy Latest Commit**. The build log should say it is using the Dockerfile. The first build pulls the Playwright image and takes a few minutes.
+
+If `railway config apply` refuses or behaves differently from step 5, make the same settings by hand: **New → GitHub Repo → SWE-444-Sift**, then set everything listed in step 8 in the service's Settings (the Dockerfile path can also be given as the service variable `RAILWAY_DOCKERFILE_PATH=apps/ingest/Dockerfile`), and add the variables from the table. Don't mix the two approaches afterwards: a later `railway config apply` resets settings to what `.railway/railway.ts` says, and deletes resources it does not declare.
+
+### Verifying the acceptance criteria
+
+Watch logs in the dashboard (`ingest-worker` → Deployments → View logs) or with `railway logs` (`railway logs --filter "@event:browser.check.ok"` filters).
+
+1. **SFT-53: the deployed worker launches a browser without downloading binaries.** In the deploy logs of any deployment, find `"event":"browser.check.ok"` with `"title":"Sift browser check"`, `"browsersPath":"/ms-playwright"` and a `browserVersion`. Nothing between container start and that line downloads anything: a missing browser fails the launch (`browser.check.failed`, and the container exits), it never fetches one. To run it again by hand: `railway ssh -- node /app/apps/ingest/dist/browser-check.js` (the first `railway ssh` asks you to register an SSH key). The `worker-image` CI job proves the same thing on every worker PR, with the container's network switched off (`docker run --network none`).
+2. **SFT-52: a long-lived process with no request timeout.** The log shows `worker.started` with the schedule and `nextRun`, then a `run.started` / `banks.checked` / `run.completed` group at each tick, from the same `deploymentId`, hour after hour. The deployment stays **Active** with no restarts.
+3. **SFT-52: a ten-minute crawl completes on the worker.** Add the variable `INGEST_SMOKE_MINUTES=10` and deploy. Right after `worker.started` the worker runs the smoke job through the same runner a crawl uses: `smoke.started`, a `smoke.heartbeat` every 30 s (`elapsedS` 30 … 600), then `smoke.completed` and `run.completed` with `durationMs` ≈ 600000. A scheduled tick that falls inside those ten minutes is logged as `tick.skipped` with `overlap: true`, which also shows the overlap guard. Delete the variable afterwards and deploy again. To run it without redeploying: `railway ssh -- node /app/apps/ingest/dist/smoke-long.js --minutes 10`.
+4. **SFT-52: either service can be redeployed without affecting the other.**
+   - Worker → web: note the time of the latest Vercel production deployment, then on Railway use the latest deployment's 3-dot menu → **Redeploy**. In the old deployment's log you see `shutdown.started` → `scheduler.stopped` → `shutdown.complete` (`exitCode: 0`); the new one logs `browser.check.ok` and `worker.started`. Vercel shows no new deployment and `https://<production-domain>/ar` keeps working throughout.
+   - Web → worker: re-run the _Deploy_ workflow on `main` (`workflow_dispatch`). When Vercel's new production deployment is live, the Railway deployment is unchanged: same deployment, still Active, no new `worker.started` line.
+   - Path filter: merge a PR that only changes `apps/web/**` or `docs/**`. no new worker deployment appears on Railway.
+
+Paste the log lines (or screenshots) and the deployment IDs into SFT-52 and SFT-53.
+
+### Rollback
+
+- **Bad worker deploy:** `ingest-worker` → Deployments → a previous successful deployment's 3-dot menu → **Rollback**. Railway restores that deployment's image and variables. Then `git revert` the bad commit through a PR, as for the web app.
+- **Stop the worker now** (for example, a bank asks us to stop): `railway down` removes the most recent deployment (or use the active deployment's 3-dot menu in the dashboard). Nothing else depends on it; the web app keeps working. Start it again with **Deploy Latest Commit** or a redeploy.
+- Rolling back the worker does not roll back the database, and the worker never changes the schema.
