@@ -7,15 +7,25 @@
 export { prisma } from "./client.js";
 export { confirmCardUrlMatch, listCardUrlMatches } from "./card-identity.js";
 export {
+  catalogueCardIdsQuery,
+  catalogueConditions,
+  containsPattern,
+  countCatalogueCards,
   countPublishedCards,
+  countUnknownValueCards,
+  findCatalogueCardIds,
+  findCatalogueCards,
   findPublishedCardById,
-  findPublishedCardNames,
   findPublishedCardsByIds,
   findPublishedCardsForList,
   findPublishedCardSummaries,
+  type CatalogueDb,
+  type CatalogueFilterInput,
+  type CatalogueSortOrder,
   type PublishedCardDetailRow,
   type PublishedCardRow,
   type PublishedCardSummaryRow,
+  type UnknownValueFilter,
 } from "./catalogue.js";
 export {
   findDiscoveryCandidates,
@@ -30,5 +40,21 @@ export {
   removeFromShortlist,
   type ShortlistRow,
 } from "./shortlist.js";
+
+export {
+  contentHash,
+  findPendingRequest,
+  listPendingRequests,
+  markPendingRequestApproved,
+  PendingRequestClosed,
+  recordExtraction,
+  rejectPendingRequest,
+  saveReviewProgress,
+  type PendingQueueRow,
+  type PendingRequestDetail,
+  type QueueOrder,
+  type RecordExtractionInput,
+  type RecordExtractionResult,
+} from "./pending-requests.js";
 
 export * from "@prisma/client";

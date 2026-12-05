@@ -1,5 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { canonicalCardUrl } from "@sift/schema";
+import { needsRendering, type PageRenderer, type RenderDecision } from "./render.js";
 import { parseRobots, robotsAllows, type RobotsPolicy } from "./robots.js";
 import { sitemapIndexLocations, sitemapKind } from "./sitemap.js";
 
@@ -21,7 +22,16 @@ const MAX_REDIRECTS = 5;
 export const MAX_SITEMAP_FILES = 10;
 
 export type CrawlEvent = {
-  type: "robots" | "fetched" | "excluded" | "error" | "cap" | "retry" | "redirect";
+  type:
+    | "robots"
+    | "fetched"
+    | "excluded"
+    | "error"
+    | "cap"
+    | "retry"
+    | "redirect"
+    | "rendered"
+    | "render_timeout";
   url: string;
   detail: string;
 };
@@ -30,6 +40,12 @@ export interface CrawledPage {
   depth: number;
   html: string;
   links: Array<{ url: string; text: string }>;
+  /**
+   * Set when the page was rendered in the headless browser (SFT-51): `html` and `links` are then
+   * from the rendered DOM. `settled: false` means the render timeout elapsed first and `html` is
+   * whatever had rendered by then.
+   */
+  rendered?: { settled: boolean; durationMs: number; reason: string };
 }
 export interface CrawlResult {
   status: "completed" | "robots_unavailable";
@@ -64,6 +80,15 @@ export interface CrawlOptions {
   pacer?: HostPacer;
   /** Called with each event as it happens (the same events end up in `CrawlResult.events`). */
   onEvent?: (event: CrawlEvent) => void;
+  /**
+   * Renders pages whose static HTML is an empty shell (SFT-51). Without one, every page takes the
+   * static path. The caller owns it and closes it after the crawl.
+   */
+  renderer?: PageRenderer;
+  /** Which pages go to the renderer. Defaults to `needsRendering`. */
+  shouldRender?: (html: string) => RenderDecision;
+  /** Aborted on worker shutdown: the crawl stops before its next request. */
+  signal?: AbortSignal;
 }
 
 const wait = (milliseconds: number) =>
@@ -239,6 +264,7 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
   const sleep = options.sleep ?? wait;
   const pacer = options.pacer ?? sharedHostPacer;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const shouldRender = options.shouldRender ?? needsRendering;
   const events: CrawlEvent[] = [];
   const pages: CrawledPage[] = [];
   const sitemaps: CrawlResult["sitemaps"] = [];
@@ -266,6 +292,7 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
    * body, and is enforced here even if the fetcher ignores the abort signal.
    */
   async function attemptOnce(target: string): Promise<Attempt> {
+    options.signal?.throwIfAborted();
     await pacer.wait(hostname, now, sleep);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -317,6 +344,7 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
         response = await attemptOnce(target);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
+        if (options.signal?.aborted) throw error;
         if (error instanceof PermanentError) {
           log("error", target, reason);
           return null;
@@ -446,8 +474,14 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
       log("error", reply.url, "HTTP " + reply.status);
       continue;
     }
-    const links = extractLinks(reply.body, reply.url);
-    pages.push({ url: reply.url, html: reply.body, depth: item.depth, links });
+    const page: CrawledPage = { url: reply.url, html: reply.body, depth: item.depth, links: [] };
+    const decision = options.renderer ? shouldRender(reply.body) : null;
+    if (options.renderer && decision?.render) {
+      await renderInto(page, options.renderer, decision, policy);
+    }
+    page.links = extractLinks(page.html, page.url);
+    const links = page.links;
+    pages.push(page);
     log("fetched", reply.url, "depth=" + item.depth);
     for (const link of links) {
       if (!inScope(link.url) || queued.has(link.url) || visited.has(link.url)) continue;
@@ -468,4 +502,65 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     }
   }
   return result;
+
+  /**
+   * Replace a shell page's static HTML with its rendered DOM. Every request the browser makes (the
+   * page load, its scripts and API calls) goes through the same gate as a static fetch: it must
+   * stay on the approved host, be allowed by robots.txt, and wait for the host's turn. Anything
+   * else is blocked and counted. Links in the rendered page are still filtered by scope and
+   * robots.txt before they are followed. If the browser fails, the static HTML is kept.
+   */
+  async function renderInto(
+    page: CrawledPage,
+    renderer: PageRenderer,
+    decision: RenderDecision,
+    policy: RobotsPolicy,
+  ): Promise<void> {
+    options.signal?.throwIfAborted();
+    let blocked = 0;
+    const gate = async (raw: string): Promise<boolean> => {
+      const target = canonicalUrl(raw);
+      if (!target || !inScope(target) || !robotsAllows(policy, target)) {
+        blocked++;
+        return false;
+      }
+      if (options.signal?.aborted) return false;
+      await pacer.wait(hostname, now, sleep);
+      return true;
+    };
+    const blockedNote = () =>
+      blocked ? `; blocked ${blocked} off-host or disallowed request(s)` : "";
+    try {
+      const rendered = await renderer.render(page.url, { signal: options.signal, gate });
+      const finalUrl = canonicalUrl(rendered.url);
+      if (finalUrl && finalUrl !== page.url && !inScope(finalUrl)) {
+        log("excluded", page.url, "Rendered page navigated off the approved HTTPS host");
+        return;
+      }
+      page.html = rendered.html;
+      page.rendered = {
+        settled: rendered.settled,
+        durationMs: rendered.durationMs,
+        reason: decision.reason,
+      };
+      if (rendered.settled) {
+        log(
+          "rendered",
+          page.url,
+          `Rendered (${decision.reason}) in ${rendered.durationMs} ms${blockedNote()}`,
+        );
+      } else {
+        log(
+          "render_timeout",
+          page.url,
+          `Render timed out after ${rendered.durationMs} ms; captured the DOM rendered so far` +
+            blockedNote(),
+        );
+      }
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      const reason = error instanceof Error ? error.message : String(error);
+      log("error", page.url, "Render failed, kept static HTML: " + reason);
+    }
+  }
 }

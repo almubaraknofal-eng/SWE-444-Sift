@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
+// buildSearchWhere and the Prisma builders are the pre-SFT-47 in-memory reference; the SQL search
+// is checked against the same cases in lib/catalogue-db.test.ts.
 import {
   buildCardWhere,
+  buildSearchWhere,
   buildUnknownFeeWhere,
   buildUnknownIncomeWhere,
   buildUnknownShariaWhere,
-  hasActiveFilters,
-  parseFilters,
-} from "./filters";
+} from "@/test/catalogue-reference";
+import { hasActiveFilters, parseFilters } from "./filters";
 import { localizedPath } from "./locale";
 import { pageHref } from "./pagination";
-import { buildSearchWhere, normalizeSearch } from "./search";
+import { normalizeSearch } from "./search";
 
 const bank = { nameEn: "Riyad Bank", nameAr: "بَنْك الرِّيَاض" };
 const cards = [

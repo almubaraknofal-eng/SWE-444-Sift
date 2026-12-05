@@ -1,0 +1,69 @@
+# Builds the ingestion worker's Docker image (apps/ingest/Dockerfile, the image Railway deploys)
+# and proves it works without anything being downloaded at runtime (SFT-52, SFT-53).
+# Runs only on pull requests that change what goes into the image, so web-only PRs don't pay for
+# it. It takes about 3-5 minutes, mostly pulling the ~1 GB Playwright base image.
+name: worker-image
+
+on:
+  pull_request:
+    paths:
+      - "apps/ingest/**"
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
+      - ".dockerignore"
+      - ".github/workflows/worker-image.yml"
+
+concurrency:
+  group: worker-image-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  worker-image:
+    name: worker-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Build the worker image
+        timeout-minutes: 10
+        run: docker build -f apps/ingest/Dockerfile -t sift-ingest:ci .
+
+      # --network none: the container cannot reach the internet, so a pass proves the browser
+      # binaries are already in the image and nothing is fetched at launch.
+      - name: Launch Chromium inside the image, offline
+        timeout-minutes: 2
+        run: docker run --rm --network none sift-ingest:ci node dist/browser-check.js
+
+      # Starts the real entry point (CMD) as Railway would, waits for the startup browser check
+      # and the scheduler, then sends SIGTERM (docker stop) and expects a clean exit 0.
+      # The database URL is a dummy: with the default settings nothing queries it before the
+      # first hourly tick.
+      - name: Worker starts, schedules, and shuts down cleanly on SIGTERM
+        timeout-minutes: 3
+        run: |
+          docker run -d --name worker --network none \
+            -e DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/unused \
+            -e RAILWAY_DEPLOYMENT_DRAINING_SECONDS=30 \
+            sift-ingest:ci
+          for _ in $(seq 60); do
+            if docker logs worker 2>&1 | grep -q '"event":"worker.started"'; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' worker)" != "true" ]; then break; fi
+            sleep 1
+          done
+          docker stop -t 30 worker
+          docker logs worker > worker.log 2>&1
+          cat worker.log
+          code=$(docker inspect -f '{{.State.ExitCode}}' worker)
+          echo "Exit code after SIGTERM: $code"
+          test "$code" = "0"
+          for event in browser.check.ok worker.started shutdown.started shutdown.complete; do
+            grep -q "\"event\":\"$event\"" worker.log || { echo "missing log event: $event"; exit 1; }
+          done

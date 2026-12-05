@@ -36,25 +36,49 @@ export interface Page<T> {
   end: number;
 }
 
+/** Which rows one page covers, worked out from the total alone (no rows needed). */
+export interface PageWindow {
+  /** The page shown, 1-based, after clamping into 1..pageCount. */
+  page: number;
+  pageCount: number;
+  total: number;
+  /** Rows to skip and to take: the database's OFFSET and LIMIT. */
+  offset: number;
+  limit: number;
+}
+
 /**
- * Cut one page out of an already sorted list. A page past the end shows the last page rather
- * than an empty one (a bookmarked page-3 link still shows cards after the catalogue shrinks).
+ * The window for a requested page of a list of `total` rows. A page past the end shows the last
+ * page rather than an empty one (a bookmarked page-3 link still shows cards after the catalogue
+ * shrinks). The catalogue passes `offset` and `limit` to the database (SFT-47).
  */
-export function paginate<T>(items: T[], requested: number, size = CATALOGUE_PAGE_SIZE): Page<T> {
+export function pageWindow(
+  total: number,
+  requested: number,
+  size = CATALOGUE_PAGE_SIZE,
+): PageWindow {
   if (!Number.isInteger(size) || size < 1) throw new Error(`Invalid page size ${size}`);
-  const total = items.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, Math.floor(requested)), pageCount);
-  const offset = (page - 1) * size;
-  const shown = items.slice(offset, offset + size);
+  return { page, pageCount, total, offset: (page - 1) * size, limit: size };
+}
+
+/** A page from its window and the rows the database returned for it. */
+export function toPage<T>(window: PageWindow, items: T[]): Page<T> {
   return {
-    items: shown,
-    page,
-    pageCount,
-    total,
-    start: shown.length > 0 ? offset + 1 : 0,
-    end: offset + shown.length,
+    items,
+    page: window.page,
+    pageCount: window.pageCount,
+    total: window.total,
+    start: items.length > 0 ? window.offset + 1 : 0,
+    end: window.offset + items.length,
   };
+}
+
+/** Cut one page out of an already sorted, in-memory list (same rules as `pageWindow`). */
+export function paginate<T>(items: T[], requested: number, size = CATALOGUE_PAGE_SIZE): Page<T> {
+  const window = pageWindow(items.length, requested, size);
+  return toPage(window, items.slice(window.offset, window.offset + window.limit));
 }
 
 /**

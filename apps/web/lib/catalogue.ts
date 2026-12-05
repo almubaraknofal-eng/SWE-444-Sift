@@ -49,16 +49,12 @@ function toNumber(value: DecimalLike | null | undefined): number | null {
 }
 
 /**
- * Turn database rows into list items for one locale, in the visitor's sort order (lib/sort.ts).
- * The default is alphabetical by bank name and then card name on purpose: Sift never orders
- * cards by merit unless the visitor asks. A card with no name in this locale is left out rather
- * than shown in the other language (nothing is translated).
+ * Turn database rows into list items for one locale, keeping the rows' order (the catalogue page
+ * gets its rows already sorted and paged by the database, SFT-47). A card with no name in this
+ * locale is left out rather than shown in the other language (nothing is translated); the
+ * database query already leaves those out.
  */
-export function toCardList(
-  rows: CardListRow[],
-  locale: Locale,
-  sort: CatalogueSort = "default",
-): CardListItem[] {
+export function toCardItems(rows: CardListRow[], locale: Locale): CardListItem[] {
   const items: CardListItem[] = [];
   for (const row of rows) {
     const name = row.translations[0]?.name;
@@ -82,7 +78,21 @@ export function toCardList(
       ),
     });
   }
-  return items.sort(compareCards(sort, locale));
+  return items;
+}
+
+/**
+ * List items in the visitor's sort order (lib/sort.ts), sorted in memory. The default is
+ * alphabetical by bank name and then card name on purpose: Sift never orders cards by merit
+ * unless the visitor asks. The catalogue page sorts in SQL instead; this in-memory order is the
+ * specification that SQL is checked against (lib/catalogue-db.test.ts).
+ */
+export function toCardList(
+  rows: CardListRow[],
+  locale: Locale,
+  sort: CatalogueSort = "default",
+): CardListItem[] {
+  return toCardItems(rows, locale).sort(compareCards(sort, locale));
 }
 
 /**

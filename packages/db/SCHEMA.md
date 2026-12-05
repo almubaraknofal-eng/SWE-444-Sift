@@ -167,6 +167,15 @@ Each crawl run that does not find a published card increments `card.consecutive_
 
 `card`: `status`, `(status, reward_type)`, `(status, bank_id)`, `(status, sharia_compliant)`, `(status, min_monthly_income)`, `network`, plus the identity indexes. `fee`: `annual_fee`. `reward_tier`: `(spending_category, rate)` and `(reward_type, rate)` for "sort by reward rate".
 
+**The catalogue runs in SQL (SFT-47).** Search, filters, sort, count and paging all happen in `packages/db/src/catalogue.ts`, so a request reads one page of cards however large the catalogue grows. The migration `20261205150000_catalogue_performance` adds four things Prisma cannot describe, so they are not in `schema.prisma` (`prisma migrate diff` reports no drift):
+
+- the `pg_trgm` extension;
+- `public.sift_search_normalize(text)`: the SQL twin of `normalizeSearch` in apps/web `lib/search.ts` (NFC, Arabic combining marks removed, lower case);
+- `card_translation_name_search_idx`: a trigram GIN index on `sift_search_normalize(name)`, for `LIKE '%term%'` name search;
+- the ICU collations `public.sift_sort_ar` and `public.sift_sort_en`, which match the `Intl.Collator(locale, { sensitivity: "base", numeric: true })` order the catalogue used before.
+
+`apps/web/lib/catalogue-db.test.ts` checks, against real PostgreSQL in CI, that the SQL catalogue returns exactly what the old in-memory one did on 300 synthetic cards, and that no filter or sort needs a sequential scan of a table that grows with the catalogue. PGlite (the email tests, `auth:preview`) loads `pg_trgm` but ignores ICU collation options, so alphabetical order there can differ slightly from production.
+
 ## Working with the schema
 
 ```bash

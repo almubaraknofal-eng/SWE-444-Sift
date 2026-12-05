@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import ar from "@/messages/ar.json";
 import en from "@/messages/en.json";
+// The Prisma builders are the pre-SFT-47 reference the SQL in @sift/db is checked against
+// (lib/catalogue-db.test.ts); these tests still pin what each filter means.
 import {
-  FILTER_REWARD_TYPES,
   buildCardWhere,
   buildUnknownFeeWhere,
   buildUnknownIncomeWhere,
   buildUnknownShariaWhere,
+} from "@/test/catalogue-reference";
+import {
+  FILTER_REWARD_TYPES,
   hasActiveFilters,
   hasShariaFilter,
   parseFilters,
+  toCatalogueFilters,
 } from "./filters";
 
 describe("parseFilters — reward types", () => {
@@ -244,5 +249,32 @@ describe("buildUnknownShariaWhere", () => {
         { OR: [{ fee: { is: null } }, { fee: { is: { annualFee: null } } }] },
       ],
     });
+  });
+});
+
+describe("toCatalogueFilters", () => {
+  it("passes every filter to the database and normalises the search once", () => {
+    const filters = parseFilters({
+      q: "  الرِّيَاض GOLD ",
+      reward: ["miles", "cashback"],
+      feeMin: "500",
+      feeMax: "100",
+      income: "8000",
+      sharia: "1",
+    });
+    expect(toCatalogueFilters(filters)).toEqual({
+      search: "الرياض gold",
+      rewardTypes: ["cashback", "miles"],
+      feeMin: 100,
+      feeMax: 500,
+      income: 8000,
+      sharia: true,
+    });
+  });
+
+  it("turns a blank or marks-only search into no search", () => {
+    const marks = String.fromCodePoint(0x064e, 0x0651);
+    expect(toCatalogueFilters(parseFilters({ q: ` ${marks} ` })).search).toBe("");
+    expect(toCatalogueFilters(parseFilters({})).search).toBe("");
   });
 });
