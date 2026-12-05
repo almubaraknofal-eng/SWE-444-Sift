@@ -33,6 +33,8 @@ That's the whole setup. If `pnpm build` passes on a fresh clone, your environmen
 
 Run `pnpm check` before you open a pull request.
 
+**Vitest unit testing (SFT-83).** Add a fixture-backed normalisation test and run it locally. [Vitest learning guide](docs/vitest-learning.md)
+
 **Deployment.** Pull requests get a Vercel preview, and merges to `main` deploy to production, in both cases only after the `ci` workflow passes in GitHub Actions. Setup, environment variables, rollback and verification: [`docs/deploy.md`](docs/deploy.md).
 
 **Authentication learning (SFT-41).** Local Auth.js demonstration, session revocation design,
