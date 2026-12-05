@@ -121,7 +121,7 @@ describe("every admin route checks the role on the server", () => {
 
   it("calls requireAdminPage in every admin page and the admin layout", () => {
     const pages = filesIn(join(appDir, "[locale]", "admin", "(area)")).filter((f) =>
-      /\/(page|layout)\.tsx$/.test(f),
+      /[/\\](page|layout)\.tsx$/.test(f),
     );
     expect(pages.length).toBeGreaterThan(1);
     for (const page of pages)

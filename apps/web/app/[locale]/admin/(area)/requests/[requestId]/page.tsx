@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   CARD_NETWORKS,
   CARD_REWARD_TYPES,
@@ -57,6 +57,8 @@ export default async function ReviewRequestPage({
   await requireAdminPage(locale);
   const request = await findPendingRequest(requestId);
   if (!request) notFound();
+  if (request.kind === "field_change" && request.payload.draft)
+    redirect(`/${locale}/admin/changes/${request.id}`);
   const messages = getMessages(locale);
   const copy = messages.admin.requests;
   const r = copy.review;

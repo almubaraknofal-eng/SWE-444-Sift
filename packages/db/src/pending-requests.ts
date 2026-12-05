@@ -7,6 +7,9 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
   diffDrafts,
+  changeSignature,
+  newChangeReview,
+  readChangeReview,
   readPendingPayload,
   type PendingPayload,
   type ReviewState,
@@ -72,10 +75,46 @@ export async function recordExtraction(
     const cardId = identity.identity === "potential_change" ? identity.matchedCardId : null;
     const kind = cardId ? "field_change" : "new_card";
     const draft = input.validationErrors ? null : input.payload.draft;
+    let payload = input.payload;
     if (cardId && draft) {
       const published = await readPublishedDraft(tx, cardId, draft.language);
       if (!diffDrafts(published, draft).length)
         return { recorded: false, reason: "unchanged", cardId };
+      const review = newChangeReview(published, draft);
+      // A partially approved request can contain rejected fields too. Do not re-raise those
+      // proposals until the source content changes, just as for an entirely rejected request.
+      const history = await tx.pendingRequest.findMany({
+        where: {
+          bankId: input.bankId,
+          cardId,
+          kind: "field_change",
+          status: { in: ["approved", "rejected"] },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          id: true,
+          status: true,
+          payload: true,
+          source: { select: { contentHash: true } },
+        },
+      });
+      // A source reverting to an older version is still a new source change. Only the
+      // current consecutive revision's decisions suppress proposals, not all past hashes.
+      const boundary = history.findIndex((previous) => previous.source.contentHash !== hash);
+      const sameRevision = boundary < 0 ? history : history.slice(0, boundary);
+      const rejected = new Set<string>();
+      for (const previous of sameRevision) {
+        const state = readChangeReview(readPendingPayload(previous.payload)?.changeReview);
+        if (!state && previous.status === "rejected")
+          return { recorded: false, reason: "rejected_unchanged", id: previous.id };
+        for (const change of state?.changes ?? [])
+          if (state?.decisions[change.field]?.decision === "rejected")
+            rejected.add(changeSignature(change));
+      }
+      review.changes = review.changes.filter((change) => !rejected.has(changeSignature(change)));
+      if (!review.changes.length && sameRevision[0])
+        return { recorded: false, reason: "rejected_unchanged", id: sameRevision[0].id };
+      payload = { ...input.payload, changeReview: review };
     }
 
     const earlier = await tx.pendingRequest.findMany({
@@ -91,7 +130,7 @@ export async function recordExtraction(
     const waiting = earlier.find((r) => r.status !== "rejected");
     if (waiting) return { recorded: false, reason: "already_pending", id: waiting.id } as const;
     const rejected = earlier.find((r) => r.status === "rejected");
-    if (rejected && rejected.source.contentHash === hash)
+    if (rejected && rejected.source.contentHash === hash && (kind !== "field_change" || !draft))
       return { recorded: false, reason: "rejected_unchanged", id: rejected.id } as const;
 
     const source = await tx.source.create({
@@ -112,7 +151,7 @@ export async function recordExtraction(
         bankId: input.bankId,
         crawlRunId: input.crawlRunId,
         sourceId: source.id,
-        payload: input.payload as unknown as Prisma.InputJsonValue,
+        payload: payload as unknown as Prisma.InputJsonValue,
         validationErrors: input.validationErrors ?? undefined,
         createdAt: now,
       },

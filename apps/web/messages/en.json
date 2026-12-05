@@ -575,7 +575,46 @@
         "failedHint": "Extraction failed on this page. The form holds what could be read; complete the rest from the page text.",
         "backToReview": "Back to the field review"
       }
-    }
+    },
+    "changeReview": {
+      "heading": "Review card changes",
+      "description": "Review only values that differ from the published card. Accept or reject each field independently.",
+      "empty": "No changes awaiting review.",
+      "fields": "Changed fields",
+      "current": "Current value",
+      "proposed": "Proposed value",
+      "unknown": "Not published",
+      "yes": "Yes",
+      "no": "No",
+      "apply": "Apply decisions",
+      "publicCard": "View published card",
+      "suppressed": "No changes remain: values already match or were rejected for this source revision.",
+      "results": {
+        "saved": "Review progress saved.",
+        "applied": "Accepted changes applied. Verification date refreshed.",
+        "rejected": "All changes rejected. Published card unchanged.",
+        "conflict": "This request or card has changed. Reload and review the latest values.",
+        "invalid": "The change payload is invalid or unsupported. No changes applied.",
+        "incomplete": "Accept or reject every changed field before applying.",
+        "invalidValues": "The accepted values do not form a valid card, or the source is not official. No changes applied.",
+        "closed": "This request is already closed.",
+        "forbidden": "Administrator access required.",
+        "unavailable": "Unable to save. Reload to check the latest request status before retrying."
+      },
+      "back": "Back to change reviews",
+      "unreviewed": "Not reviewed",
+      "tierFields": {
+        "spendingCategory": "Spending category",
+        "rewardType": "Reward type",
+        "rate": "Rate",
+        "rateUnit": "Rate unit",
+        "cap": "Cap",
+        "capPeriod": "Cap period",
+        "minSpend": "Minimum spend",
+        "condition": "Condition"
+      }
+    },
+    "changesNav": "Change reviews"
   },
   "compare": {
     "add": "Add to comparison",

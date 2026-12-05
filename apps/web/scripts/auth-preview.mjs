@@ -18,8 +18,11 @@ const repoDir = fileURLToPath(new URL("../../../", import.meta.url));
 const dbDir = join(repoDir, "packages", "db");
 const require = createRequire(import.meta.url);
 const dbRequire = createRequire(join(dbDir, "package.json"));
-const databaseURL =
-  "postgresql://postgres:postgres@127.0.0.1:55442/sift_auth_spike_test?schema=public&connection_limit=1&pgbouncer=true";
+const port = Number(process.env.SIFT_PREVIEW_PORT ?? "3144");
+const dbPort = Number(process.env.SIFT_PREVIEW_DB_PORT ?? "55442");
+if (![port, dbPort].every((value) => Number.isInteger(value) && value >= 1024 && value <= 65535))
+  throw new Error("Preview ports must be integers between 1024 and 65535");
+const databaseURL = `postgresql://postgres:postgres@127.0.0.1:${dbPort}/sift_auth_spike_test?schema=public&connection_limit=1&pgbouncer=true`;
 // Always override these with LOCAL values; never use a caller's database URL or auth secret.
 const env = {
   ...process.env,
@@ -29,12 +32,12 @@ const env = {
   AUTH_TRUST_HOST: "true",
   NEXT_TELEMETRY_DISABLED: "1",
   SIFT_AUTH_TEST_DATABASE_URL: databaseURL,
-  SIFT_AUTH_E2E_URL: "http://127.0.0.1:3144",
+  SIFT_AUTH_E2E_URL: `http://127.0.0.1:${port}`,
 };
 process.env.DATABASE_URL = databaseURL;
 // The SFT-47 migration creates the pg_trgm extension, which PGlite ships but does not load.
 const db = await PGlite.create({ extensions: { pg_trgm } });
-const socket = new PGLiteSocketServer({ db, host: "127.0.0.1", port: 55442, maxConnections: 20 });
+const socket = new PGLiteSocketServer({ db, host: "127.0.0.1", port: dbPort, maxConnections: 20 });
 let app;
 let stopping = false;
 async function stop(code) {
@@ -83,8 +86,13 @@ try {
       { email: "admin@sift.local", passwordHash, role: "admin", locale: "en" },
     ],
   });
+  if (process.env.SIFT_CHANGE_REVIEW_FIXTURES === "1") {
+    const { seedChangeReviewFixtures } = await import("./change-review-fixtures.mjs");
+    for (const fixture of await seedChangeReviewFixtures(prisma))
+      console.log(`Change review: http://127.0.0.1:${port}/en/admin/changes/${fixture.id}`);
+  }
   await prisma.$disconnect();
-  console.log("Disposable auth preview: http://127.0.0.1:3144/en/register (also /ar/register)");
+  console.log(`Disposable auth preview: http://127.0.0.1:${port}/en/admin/login`);
   console.log(
     "Local fixtures only: user@sift.local / admin@sift.local; password: sift-dev-password",
   );
@@ -92,7 +100,14 @@ try {
   console.log("Data and the generated secret disappear on shutdown. Stop with Ctrl+C.");
   app = spawn(
     process.execPath,
-    [require.resolve("next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", "3144"],
+    [
+      require.resolve("next/dist/bin/next"),
+      "dev",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      String(port),
+    ],
     { cwd: webDir, env, stdio: "inherit", windowsHide: true },
   );
   const code = await new Promise((resolve, reject) => {
