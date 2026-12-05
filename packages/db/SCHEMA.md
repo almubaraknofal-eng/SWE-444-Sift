@@ -83,7 +83,11 @@ verification remain required where PostgreSQL infrastructure is available.
 
 ## Card identity
 
-A card is identified by **`(bank_id, canonical_url)`** — unique constraint on `card`. When a bank moves a page, the pipeline falls back to **`(bank_id, normalised_name)`** (indexed, not unique) to recognise the same card (S-47). `normalised_name` is the English name lower-cased with punctuation and whitespace collapsed; the normalising function belongs to the pipeline, not the database.
+SFT-66 uses the existing unique **`(bank_id, canonical_url)`** key. The crawler, discovery persistence, and admin card creation share URL canonicalisation. They remove fragments and known tracking parameters while preserving product paths and meaningful query parameters. Discovery also canonicalises previously stored URLs for comparison.
+
+The discovery audit records a `potential_change` and a matched card ID when a URL belongs to one published card in that bank. A URL with conflicting owners or a URL reserved by an unpublished card is `unresolved`. A new URL and exact normalised English product name can produce one or more `card_url_match` proposals. Name normalisation folds Unicode compatibility characters, case and whitespace. It preserves punctuation and product variants such as “Plus”.
+
+An administrator confirms a stored proposal in **Card URL matches**. The transaction checks the registered bank origin, the current card version, and ownership of the new URL. It records the reviewer and updates the existing card's canonical URL while keeping its ID, publication state and provenance links. Old discovery records have a null identity until their run is recorded again.
 
 ## Tables
 

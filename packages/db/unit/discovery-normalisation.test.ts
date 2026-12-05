@@ -4,7 +4,11 @@ import { sitemapCandidate, zeroConfidenceLink } from "./fixtures/discovery-candi
 
 const { createMany } = vi.hoisted(() => ({ createMany: vi.fn() }));
 vi.mock("../src/client.js", () => {
-  const tx = { discoveryCandidate: { deleteMany: async () => ({ count: 0 }), createMany } };
+  const tx = {
+    $queryRaw: async () => [{ bankId: "bank-1" }],
+    card: { findMany: async () => [] },
+    discoveryCandidate: { deleteMany: async () => ({ count: 0 }), createMany },
+  };
   return { prisma: { $transaction: (write: (client: typeof tx) => Promise<number>) => write(tx) } };
 });
 

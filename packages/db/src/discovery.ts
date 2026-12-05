@@ -1,5 +1,10 @@
 import type { DiscoveryDecision, DiscoveryStage, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "./client.js";
+import {
+  classifyCardIdentity,
+  discoveryIdentityUrl,
+  findBankCardIdentities,
+} from "./card-identity.js";
 
 /** One discovery decision, as apps/ingest's discoverCardPages returns it in `decisions`. */
 export interface DiscoveryCandidateInput {
@@ -11,6 +16,8 @@ export interface DiscoveryCandidateInput {
   classifier?: string;
   foundOn: string;
   linkText?: string;
+  /** Verified English product name when available. Link text alone is not a product name. */
+  cardName?: string;
 }
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -25,9 +32,31 @@ export async function saveDiscoveryCandidates(
   db: Db = prisma,
 ): Promise<number> {
   const write = async (tx: Prisma.TransactionClient) => {
-    await tx.discoveryCandidate.deleteMany({ where: { crawlRunId } });
-    const { count } = await tx.discoveryCandidate.createMany({
-      data: records.map((record) => ({
+    // Deleting and rebuilding the same run's trail must serialize across retries.
+    const [run] = await tx.$queryRaw<{ bankId: string }[]>`
+      SELECT bank_id AS "bankId" FROM crawl_run WHERE id = ${crawlRunId} FOR UPDATE
+    `;
+    if (!run) throw new Error("Crawl run not found");
+    const cards = records.some((record) => record.decision === "candidate")
+      ? await findBankCardIdentities(tx, run.bankId)
+      : [];
+    const proposals: Prisma.CardUrlMatchCreateManyInput[] = [];
+    const data = records.map((record) => {
+      const result =
+        record.decision === "candidate"
+          ? classifyCardIdentity(cards, discoveryIdentityUrl(record.url), record.cardName)
+          : null;
+      if (result?.identity === "possible_match") {
+        for (const card of result.matches) {
+          proposals.push({
+            cardId: card.id,
+            previousUrl: card.canonicalUrl,
+            proposedUrl: result.proposedUrl,
+            cardVersion: card.updatedAt,
+          });
+        }
+      }
+      return {
         crawlRunId,
         url: record.url,
         stage: record.stage,
@@ -37,8 +66,14 @@ export async function saveDiscoveryCandidates(
         classifier: record.classifier ?? null,
         foundOn: record.foundOn,
         linkText: record.linkText ?? null,
-      })),
+        identity: result?.identity ?? null,
+        matchedCardId: result?.identity === "potential_change" ? result.matchedCardId : null,
+      };
     });
+    await tx.discoveryCandidate.deleteMany({ where: { crawlRunId } });
+    const { count } = await tx.discoveryCandidate.createMany({ data });
+    if (proposals.length)
+      await tx.cardUrlMatch.createMany({ data: proposals, skipDuplicates: true });
     return count;
   };
   // A transaction client has no $transaction of its own: write inside the caller's transaction.
@@ -69,6 +104,8 @@ export function findDiscoveryCandidates(
       classifier: true,
       foundOn: true,
       linkText: true,
+      identity: true,
+      matchedCardId: true,
       createdAt: true,
     },
   });

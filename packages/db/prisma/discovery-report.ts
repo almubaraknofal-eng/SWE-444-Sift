@@ -50,6 +50,8 @@ async function main() {
     rows.map((row) => ({
       stage: row.stage,
       decision: row.decision,
+      identity: row.identity ?? "",
+      matchedCard: row.matchedCardId ?? "",
       url: row.url,
       reason: row.reason,
       confidence: row.confidence ?? "",

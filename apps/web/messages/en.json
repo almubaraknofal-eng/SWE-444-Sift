@@ -251,6 +251,17 @@
     "dashboard": "Dashboard",
     "cardsNav": "Cards",
     "banksNav": "Banks",
+    "identityNav": "Card URL matches",
+    "identity": {
+      "heading": "Possible card URL matches",
+      "description": "Compare the current and discovered URLs. Confirm only when both refer to the same card.",
+      "current": "Current URL",
+      "proposed": "Discovered URL",
+      "confirm": "Confirm URL change",
+      "empty": "There are no card URL matches to review.",
+      "confirmed": "The existing card’s URL was updated.",
+      "unavailable": "This match is no longer available or the discovered URL is outside the bank’s registered sites."
+    },
     "dashboardTitle": "Administration",
     "dashboardDescription": "Manage the catalogue. Nothing here is shown to visitors until a card is published.",
     "signedInAs": "Signed in as",

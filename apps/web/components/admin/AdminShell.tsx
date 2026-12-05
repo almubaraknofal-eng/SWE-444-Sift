@@ -10,6 +10,7 @@ export const ADMIN_SECTIONS = [
   { key: "dashboard", path: "" },
   { key: "cardsNav", path: "/cards" },
   { key: "banksNav", path: "/banks" },
+  { key: "identityNav", path: "/cards/identity" },
 ] as const;
 
 type Props = {

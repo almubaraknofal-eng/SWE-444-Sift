@@ -25,7 +25,11 @@ const discovery = await discoverCardPages(crawl, { hostname });
 await saveDiscoveryCandidates(crawlRun.id, discovery.decisions); // @sift/db
 ```
 
-`decisions` is the full audit trail: every candidate, rejection and pending URL. Each record has its `stage`, `decision`, `reason`, `foundOn` (the sitemap file or linking page), and for the AI stage its `confidence` and `classifier`. `saveDiscoveryCandidates` stores the trail in `discovery_candidate` against the crawl run (see `packages/db/SCHEMA.md`). An administrator reads it with `pnpm --filter @sift/db db:discovery <crawlRunId>`, which shows a table ordered sitemap → heuristic → ai. There is no admin screen yet. The SFT-52 worker will create the `crawl_run` and call these functions.
+`decisions` is the full audit trail: every candidate, rejection and pending URL. Each record has its `stage`, `decision`, `reason`, `foundOn` (the sitemap file or linking page), and for the AI stage its `confidence` and `classifier`. `saveDiscoveryCandidates` stores the trail in `discovery_candidate` against the crawl run. Use `pnpm --filter @sift/db db:discovery <crawlRunId>` to inspect it.
+
+When extraction supplies a verified English product name, include it as `cardName` on the candidate passed to `saveDiscoveryCandidates`. Exact URL matches work as soon as a discovery trail is saved. The current crawler supplies URLs and link text, so name-based proposals require the caller to supply the product name. Administrators can confirm the proposals under **Card URL matches**. Potential changes are recorded for the later field-level diff. [Identity storage and review](../packages/db/SCHEMA.md#card-identity)
+
+The SFT-52 worker will create the `crawl_run` and call these functions.
 
 ## Tests
 

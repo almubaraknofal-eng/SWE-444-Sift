@@ -156,6 +156,15 @@ enum DiscoveryDecision {
   @@map("discovery_decision")
 }
 
+enum DiscoveryIdentity {
+  new_card
+  potential_change
+  possible_match
+  unresolved
+
+  @@map("discovery_identity")
+}
+
 // ─── Banks and their sources ────────────────────────────────────────────────
 
 model Bank {
@@ -255,8 +264,8 @@ model Card {
   createdAt           DateTime     @default(now()) @map("created_at")
   updatedAt           DateTime     @updatedAt @map("updated_at")
 
-  bank            Bank              @relation(fields: [bankId], references: [id], onDelete: Restrict)
-  source          Source            @relation(fields: [sourceId, bankId], references: [id, bankId], onDelete: Restrict, onUpdate: NoAction)
+  bank            Bank                 @relation(fields: [bankId], references: [id], onDelete: Restrict)
+  source          Source               @relation(fields: [sourceId, bankId], references: [id, bankId], onDelete: Restrict, onUpdate: NoAction)
   fee             Fee?
   translations    CardTranslation[]
   rewardTiers     RewardTier[]
@@ -264,6 +273,8 @@ model Card {
   shortlists      Shortlist[]
   pendingRequests PendingRequest[]
   changes         CardChange[]
+  discoveries     DiscoveryCandidate[]
+  urlMatches      CardUrlMatch[]
 
   @@unique([bankId, canonicalUrl])
   @@index([bankId, normalisedName])
@@ -401,11 +412,12 @@ model User {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  accounts        Account[]
-  sessions        Session[]
-  shortlists      Shortlist[]
-  reviewedRequest PendingRequest[]
-  digestSends     DigestSend[]
+  accounts            Account[]
+  sessions            Session[]
+  shortlists          Shortlist[]
+  reviewedRequest     PendingRequest[]
+  digestSends         DigestSend[]
+  confirmedUrlMatches CardUrlMatch[]
 
   @@index([role])
   @@map("user")
@@ -498,26 +510,49 @@ model CrawlRun {
 /// One URL that card-page discovery considered in a crawl run, and what it decided (SFT-50).
 /// The audit trail an admin reads to see which stage found each candidate. Never published.
 model DiscoveryCandidate {
-  id         String            @id @default(cuid())
-  crawlRunId String            @map("crawl_run_id")
-  url        String
-  stage      DiscoveryStage
-  decision   DiscoveryDecision
-  reason     String
+  id            String             @id @default(cuid())
+  crawlRunId    String             @map("crawl_run_id")
+  url           String
+  stage         DiscoveryStage
+  decision      DiscoveryDecision
+  reason        String
   /// 0–1, from the classifier (ai stage only). CHECK in the migration.
-  confidence Float?
+  confidence    Float?
   /// The classifier's id, e.g. "deterministic-stub-v1" (ai stage only).
-  classifier String?
+  classifier    String?
   /// The sitemap file or the page the URL was seen on.
-  foundOn    String            @map("found_on")
-  linkText   String?           @map("link_text")
-  createdAt  DateTime          @default(now()) @map("created_at")
+  foundOn       String             @map("found_on")
+  linkText      String?            @map("link_text")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  identity      DiscoveryIdentity?
+  matchedCardId String?            @map("matched_card_id")
 
-  crawlRun CrawlRun @relation(fields: [crawlRunId], references: [id], onDelete: Cascade)
+  crawlRun    CrawlRun @relation(fields: [crawlRunId], references: [id], onDelete: Cascade)
+  matchedCard Card?    @relation(fields: [matchedCardId], references: [id], onDelete: SetNull)
 
   @@unique([crawlRunId, url])
   @@index([crawlRunId, decision])
+  @@index([matchedCardId])
   @@map("discovery_candidate")
+}
+
+/// One proposed move for a specific version of a published card. Repeated runs reuse it.
+model CardUrlMatch {
+  id            String    @id @default(cuid())
+  cardId        String    @map("card_id")
+  previousUrl   String    @map("previous_url")
+  proposedUrl   String    @map("proposed_url")
+  cardVersion   DateTime  @map("card_version")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  confirmedAt   DateTime? @map("confirmed_at")
+  confirmedById String?   @map("confirmed_by")
+
+  card        Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  confirmedBy User? @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@unique([cardId, cardVersion, proposedUrl])
+  @@index([confirmedAt, createdAt])
+  @@map("card_url_match")
 }
 
 /// Anything the pipeline proposes, held out of the public catalogue until an admin

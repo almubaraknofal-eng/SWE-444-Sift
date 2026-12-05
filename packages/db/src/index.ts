@@ -5,6 +5,7 @@
  * enum. Schema notes: packages/db/SCHEMA.md. Seed scripts: packages/db/SEED.md.
  */
 export { prisma } from "./client.js";
+export { confirmCardUrlMatch, listCardUrlMatches } from "./card-identity.js";
 export {
   countPublishedCards,
   findPublishedCardById,
