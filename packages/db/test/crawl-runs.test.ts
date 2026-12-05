@@ -6,7 +6,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { PrismaClient } from "@prisma/client";
-import { finishCrawlRun, startCrawlRun, STALE_RUN_MS } from "../src/crawl-runs.js";
+import {
+  countCrawlRuns,
+  findCrawlRunRecord,
+  finishCrawlRun,
+  listCrawlRuns,
+  startCrawlRun,
+  STALE_RUN_MS,
+} from "../src/crawl-runs.js";
 
 const skip = process.env.DATABASE_URL ? false : "DATABASE_URL not set (needs a migrated database)";
 
@@ -100,3 +107,98 @@ test("crawl runs", { skip }, async (t) => {
     await db.$disconnect();
   }
 });
+
+test(
+  "history pages and comparisons use stored results from the correct bank",
+  { skip },
+  async () => {
+    const db = new PrismaClient();
+    const tag = randomUUID().slice(0, 8);
+    const bankIds: string[] = [];
+    try {
+      for (const name of ["First", "Second"]) {
+        const bank = await db.bank.create({
+          data: {
+            slug: `history-${name.toLowerCase()}-${tag}`,
+            nameAr: "بنك",
+            nameEn: name,
+            homepageUrl: "https://bank.example",
+          },
+        });
+        bankIds.push(bank.id);
+      }
+      const [first, second] = bankIds;
+      assert.ok(first && second);
+      const at = (hour: number) => new Date(Date.UTC(2099, 0, 1, hour));
+      async function create(
+        bankId: string,
+        hour: number,
+        status: "succeeded" | "failed" | "aborted_guard",
+      ) {
+        return db.crawlRun.create({
+          data: {
+            bankId,
+            status,
+            trigger: "scheduled",
+            startedAt: at(hour),
+            finishedAt: at(hour + 1),
+          },
+        });
+      }
+      const initial = await create(first, 1, "succeeded");
+      const previous = await create(first, 3, "succeeded");
+      await create(first, 4, "failed");
+      await create(first, 5, "aborted_guard");
+      await create(second, 6, "succeeded");
+      const opened = await startCrawlRun(first, "scheduled", { now: at(7) }, db);
+      assert.ok(opened.started);
+      const errors = [{ url: "https://bank.example/cards", detail: "HTTP 503" }];
+      await finishCrawlRun(
+        opened.runId,
+        {
+          status: "failed",
+          pagesFetched: 8,
+          candidatesFound: 3,
+          requestsCreated: 1,
+          cardsFound: 9,
+          errors,
+          error: "Crawl stopped",
+          now: at(8),
+        },
+        db,
+      );
+      const later = await create(first, 9, "succeeded");
+
+      assert.ok((await countCrawlRuns(db)) >= 7);
+      const [summary] = await listCrawlRuns({ offset: 1, limit: 1 }, db);
+      assert.equal((await listCrawlRuns({ offset: 0, limit: 1 }, db))[0]?.id, later.id);
+      assert.deepEqual(summary, {
+        id: opened.runId,
+        bankId: first,
+        bank: { nameAr: "بنك", nameEn: "First" },
+        startedAt: at(7),
+        finishedAt: at(8),
+        status: "failed",
+        pagesFetched: 8,
+        candidatesFound: 3,
+        requestsCreated: 1,
+        errorCount: 1,
+      });
+      const detail = await findCrawlRunRecord(opened.runId, db);
+      assert.equal(detail?.error, "Crawl stopped");
+      assert.deepEqual(detail?.errors, errors);
+      assert.equal(detail?.previous?.id, previous.id);
+      assert.equal((await findCrawlRunRecord(initial.id, db))?.previous, null);
+      assert.equal(await findCrawlRunRecord("missing", db), null);
+      await db.crawlRun.update({
+        where: { id: opened.runId },
+        data: { errors: [null, { url: "missing detail" }, ...errors] },
+      });
+      assert.deepEqual((await findCrawlRunRecord(opened.runId, db))?.errors, errors);
+    } finally {
+      await db.crawlRun.deleteMany({ where: { bankId: { in: bankIds } } });
+      await db.bank.deleteMany({ where: { id: { in: bankIds } } });
+      await db.$disconnect();
+    }
+  },
+);

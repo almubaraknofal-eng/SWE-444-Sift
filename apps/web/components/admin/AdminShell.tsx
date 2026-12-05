@@ -11,6 +11,7 @@ export const ADMIN_SECTIONS = [
   { key: "cardsNav", path: "/cards" },
   { key: "requestsNav", path: "/requests" },
   { key: "banksNav", path: "/banks" },
+  { key: "crawlRunsNav", path: "/crawl-runs" },
   { key: "identityNav", path: "/cards/identity" },
 ] as const;
 
