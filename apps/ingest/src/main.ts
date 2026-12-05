@@ -7,6 +7,8 @@
  *
  *   node dist/main.js          run as the worker (what Railway runs)
  *   node dist/main.js --once   one due-banks check, then exit (manual run, or a cron-style host)
+ *   node dist/main.js --bank <slug>   crawl that one active bank now, due or not, then exit
+ *                                     (recorded as a manual run; refused if one is already running)
  *
  * It never runs migrations: the web deploy (.github/workflows/deploy.yml) owns `prisma migrate`.
  */
@@ -71,6 +73,8 @@ async function main(): Promise<void> {
     fail("DATABASE_URL is not set. Point it at the same database as the web app.");
   }
   const once = process.argv.includes("--once");
+  const bankArg = process.argv.indexOf("--bank");
+  const bankSlug = bankArg === -1 ? null : (process.argv[bankArg + 1] ?? "");
 
   // Extraction is off until EXTRACTOR_BASE_URL and EXTRACTOR_MODEL are set (SFT-61): the
   // worker then still crawls, discovers and records runs, but creates no pending requests.
@@ -101,6 +105,28 @@ async function main(): Promise<void> {
     maxBanksPerTick: config.maxBanksPerTick,
   });
   const runner = createJobRunner(crawlJob, log);
+
+  if (bankSlug !== null) {
+    const bank = (await loadActiveBanks(prisma)).find((b) => b.slug === bankSlug);
+    if (!bank) fail(`No active bank with slug "${bankSlug}". See /admin/banks for the slugs.`);
+    const controller = new AbortController();
+    process.once("SIGINT", () => controller.abort());
+    process.once("SIGTERM", () => controller.abort());
+    try {
+      const outcome = await crawlForBank(bank, {
+        signal: controller.signal,
+        log: log.child({ bank: bank.slug }),
+        trigger: "manual",
+      });
+      log.info("Manual crawl finished", { event: "manual.finished", ...outcome });
+      await prisma.$disconnect();
+      process.exit(outcome.status === "completed" ? 0 : 1);
+    } catch (error) {
+      log.error("Manual crawl failed", { event: "manual.failed", error: (error as Error).message });
+      await prisma.$disconnect();
+      process.exit(1);
+    }
+  }
 
   if (once) {
     const result = await runner.tick("once");

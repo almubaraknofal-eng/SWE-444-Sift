@@ -7,18 +7,67 @@ Backlog and Sprint plan: **Linear** workspace `swe444sift`, team **Sift** (issue
 
 ---
 
-## Getting started
+## Run it locally
 
-Requirements: **Node 22** (see `.nvmrc`) and **pnpm 10**. If you don't have pnpm, `corepack enable` installs the version pinned in `package.json`.
+You need **Node 22** (see `.nvmrc`), **pnpm 10** (`corepack enable` installs the pinned version) and **PostgreSQL 16**. The easiest Postgres is Docker:
+
+```bash
+docker run -d --name sift-pg -p 54329:5432 -e POSTGRES_USER=sift -e POSTGRES_PASSWORD=sift -e POSTGRES_DB=sift postgres:16
+```
+
+Then, from a fresh clone:
 
 ```bash
 git clone https://github.com/sweabdullah/SWE-444-Sift.git
 cd SWE-444-Sift
 pnpm install
+
+# 1. Database: point Prisma at it, create the tables, load the development data
+cp packages/db/.env.example packages/db/.env
+#    edit packages/db/.env: DATABASE_URL="postgresql://sift:sift@localhost:54329/sift?schema=public"
+pnpm db:deploy
+pnpm db:seed          # wipes and reloads: 4 banks, 8 published cards, 2 users (see packages/db/SEED.md)
+
+# 2. Build everything once
 pnpm build
+
+# 3. Web app
+cp apps/web/.env.example apps/web/.env.local
+#    edit apps/web/.env.local: uncomment DATABASE_URL (same URL as above, without ?sslmode=require)
+#    and AUTH_SECRET (any long random string: openssl rand -base64 32)
+pnpm --filter web dev
 ```
 
-That's the whole setup. If `pnpm build` passes on a fresh clone, your environment is right.
+Open http://localhost:3000. `/` redirects to the Arabic site; `/en` is English. The seed creates two accounts, both with the password `sift-dev-password` (local only):
+
+| Account            | Role          | Try                                       |
+| ------------------ | ------------- | ----------------------------------------- |
+| `user@sift.local`  | Visitor       | Sign in, save cards to the shortlist      |
+| `admin@sift.local` | Administrator | `/en/admin`: cards, banks, requests, runs |
+
+Emails (verification, digest) are printed in the dev server's terminal instead of sent while `RESEND_API_KEY` is unset.
+
+**The ingestion worker (optional).** It crawls banks, so it needs Chromium and network access:
+
+```bash
+pnpm --filter @sift/ingest exec playwright install chromium
+export DATABASE_URL="postgresql://sift:sift@localhost:54329/sift?schema=public"
+node apps/ingest/dist/main.js --bank riyad-bank   # crawl one seeded bank now, then exit
+```
+
+Without `EXTRACTOR_BASE_URL` and `EXTRACTOR_MODEL` it crawls and discovers card pages but extracts nothing; see `apps/ingest/.env.example` and [`docs/ai-provider.md`](docs/ai-provider.md).
+
+**Tests.** `pnpm test` runs every package's tests. Tests that need a database are skipped unless `DATABASE_URL` is set (and, for `apps/web`, `SIFT_TEST_DATABASE=1`); point them at a throwaway database, because they write to it.
+
+**Something wrong?** `pnpm build` failing on a fresh clone means the environment is off (Node or pnpm version). A Prisma `P1001` error means Postgres isn't reachable at the URL in `packages/db/.env`. The seed refuses any host other than `localhost` on purpose.
+
+### Operating it
+
+- [`docs/runbook.md`](docs/runbook.md): deploy, roll back, rotate a key, re-run a crawl, act on a suspect run or a withdrawal request.
+- [`docs/deploy.md`](docs/deploy.md): how hosting is set up, and why.
+- [`docs/demo-script.md`](docs/demo-script.md): the 15-minute final demo, covering all sixteen functional requirements.
+
+### Commands
 
 | Command                  | What it does                                                                            |
 | ------------------------ | --------------------------------------------------------------------------------------- |
