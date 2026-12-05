@@ -435,7 +435,12 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     }
     sitemapSeen.add(sitemapUrl);
     const response = await request(sitemapUrl, policy);
-    if (!response || response.status !== 200) continue;
+    if (!response) continue;
+    if (response.status !== 200) {
+      if (response.status !== 404 && response.status !== 410)
+        log("error", response.url, "Sitemap HTTP " + response.status);
+      continue;
+    }
     const kind = sitemapKind(response.body);
     if (!kind) {
       log("error", response.url, "Unusable sitemap: no <urlset> or <sitemapindex> root");

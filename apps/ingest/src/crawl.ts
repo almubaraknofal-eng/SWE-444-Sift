@@ -10,7 +10,7 @@
  *
  * Nothing here publishes anything: every card waits for an administrator.
  */
-import type { CrawlRunStatus, Locale } from "@sift/db";
+import type { CrawlPresence, CrawlRunStatus, FinishCrawlRun, Locale } from "@sift/db";
 import {
   discoverCardPages,
   type CardPageClassifier,
@@ -19,8 +19,14 @@ import {
 } from "./discovery.js";
 import type { Extractor } from "./extract/extractor.js";
 import type { Logger } from "./log.js";
-import type { CrawlOptions, CrawlResult, CrawledPage } from "./polite-crawler.js";
+import {
+  canonicalUrl,
+  type CrawlOptions,
+  type CrawlResult,
+  type CrawledPage,
+} from "./polite-crawler.js";
 import type { PageRenderer } from "./render.js";
+import { robotsAllows } from "./robots.js";
 
 /** What the job hands the crawler: one active bank and where to start. */
 export interface BankToCrawl {
@@ -45,7 +51,7 @@ export interface CrawlContext {
 
 export type CrawlOutcome =
   | {
-      status: "completed";
+      status: "completed" | "aborted_guard";
       runId: string;
       pagesFetched: number;
       candidatesFound: number;
@@ -109,18 +115,12 @@ export interface BankCrawlerDeps {
     bankId: string,
     trigger: "scheduled" | "manual",
   ) => Promise<{ started: true; runId: string } | { started: false; reason: string }>;
-  finishRun: (
+  finishRun: (runId: string, result: FinishCrawlRun & { status: "failed" }) => Promise<void>;
+  completeRun: (
     runId: string,
-    result: {
-      status: "succeeded" | "failed";
-      pagesFetched: number;
-      candidatesFound: number;
-      cardsFound: number;
-      requestsCreated: number;
-      errors: Array<{ url: string; detail: string }>;
-      error?: string | null;
-    },
-  ) => Promise<void>;
+    result: Omit<FinishCrawlRun, "status" | "error">,
+    presence: CrawlPresence,
+  ) => Promise<{ status: "succeeded" | "aborted_guard" | "failed"; requestsCreated: number }>;
   crawl: (options: CrawlOptions) => Promise<CrawlResult>;
   saveDiscovery: (runId: string, decisions: DiscoveryRecord[]) => Promise<unknown>;
   /** Null while extraction is not configured: candidates are discovered and recorded only. */
@@ -151,13 +151,14 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
     let pagesFetched = 0;
     let candidatesFound = 0;
     let requestsCreated = 0;
-    const renderer = deps.renderer?.();
+    let renderer: PageRenderer | undefined;
     const onEvent: CrawlOptions["onEvent"] = (event) => {
       if (event.type === "error" || event.type === "render_timeout")
         errors.push({ url: event.url, detail: `${event.type}: ${event.detail}` });
     };
 
     try {
+      renderer = deps.renderer?.();
       const crawl = await deps.crawl({ entryUrls, signal, renderer, onEvent });
       pagesFetched = crawl.pages.length;
       if (crawl.status === "robots_unavailable") {
@@ -171,6 +172,27 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
       await deps.saveDiscovery(runId, discovery.decisions);
       const candidates = collapseCandidates(discovery.candidates, crawl.pages);
       candidatesFound = candidates.length;
+      const entries = new Set(entryUrls.map((url) => canonicalUrl(url)));
+      const coverageIssue = errors.find(
+        (entry) =>
+          !/^error: HTTP (404|410)$/.test(entry.detail) || entries.has(canonicalUrl(entry.url)),
+      );
+      const incompleteReason =
+        !crawl.robots ||
+        !crawl.pages.some((page) => page.depth === 0) ||
+        crawl.events.some(
+          (event) => event.type === "excluded" && entries.has(canonicalUrl(event.url)),
+        )
+          ? "The primary entry pages could not be crawled."
+          : crawl.pageCapHit ||
+              crawl.depthCapHit ||
+              crawl.events.some((event) => event.type === "cap")
+            ? "The primary crawl reached a coverage limit."
+            : coverageIssue
+              ? `Primary discovery was incomplete at ${coverageIssue.url}: ${coverageIssue.detail}`
+              : discovery.classifierPending
+                ? "Card discovery left candidates awaiting classification."
+                : undefined;
       runLog.info("Discovery finished", {
         event: "discovery.finished",
         pagesFetched,
@@ -218,20 +240,50 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
         }
       }
 
-      await deps.finishRun(runId, {
-        status: "succeeded",
-        pagesFetched,
-        candidatesFound,
-        cardsFound: candidatesFound,
-        requestsCreated,
-        errors,
-      });
+      signal.throwIfAborted();
+      const completion = await deps.completeRun(
+        runId,
+        {
+          pagesFetched,
+          candidatesFound,
+          cardsFound: candidatesFound,
+          requestsCreated,
+          errors,
+        },
+        {
+          foundUrls: discovery.candidates.map(({ url }) => url),
+          uncertainUrls: [
+            ...discovery.decisions
+              .filter(({ decision }) => decision === "pending")
+              .map(({ url }) => url),
+            ...crawl.events
+              .filter(({ type }) => type === "excluded" || type === "redirect")
+              .map(({ url }) => url),
+          ],
+          coversUrl: (url) => {
+            const canonical = canonicalUrl(url);
+            return (
+              !!crawl.robots &&
+              !!canonical &&
+              new URL(canonical).hostname === hostname &&
+              robotsAllows(crawl.robots, canonical)
+            );
+          },
+          incompleteReason,
+        },
+      );
+      if (completion.status === "failed")
+        return { status: "skipped", reason: "run already closed" };
+      if (completion.status === "aborted_guard")
+        runLog.warn("Crawl marked suspect; absence counters were held", {
+          event: "crawl.aborted_guard",
+        });
       return {
-        status: "completed",
+        status: completion.status === "succeeded" ? "completed" : "aborted_guard",
         runId,
         pagesFetched,
         candidatesFound,
-        requestsCreated,
+        requestsCreated: completion.requestsCreated,
         errorCount: errors.length,
       };
     } catch (error) {

@@ -53,7 +53,8 @@ test("one page reached three ways is one candidate, the others kept as duplicate
 });
 
 function harness(overrides: Partial<BankCrawlerDeps> = {}) {
-  const finished: Array<Parameters<BankCrawlerDeps["finishRun"]>[1]> = [];
+  const finished: Array<import("@sift/db").FinishCrawlRun> = [];
+  const assessments: Array<Parameters<BankCrawlerDeps["completeRun"]>[2]> = [];
   const crawls: CrawlOptions[] = [];
   const recorded: Array<{ url: string; duplicateUrls: string[] }> = [];
   const listing = `<a href="${HOST}/cards/gold">Gold credit card</a><a href="${HOST}/cards/gold/?utm_source=x">Gold</a>`;
@@ -61,6 +62,12 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}) {
     startRun: async () => ({ started: true, runId: "run_1" }),
     finishRun: async (_id, result) => {
       finished.push(result);
+    },
+    completeRun: async (_id, result, presence) => {
+      assessments.push(presence);
+      const status = presence.incompleteReason ? "aborted_guard" : "succeeded";
+      finished.push({ ...result, status, error: presence.incompleteReason });
+      return { status, requestsCreated: result.requestsCreated };
     },
     crawl: async (options): Promise<CrawlResult> => {
       crawls.push(options);
@@ -81,7 +88,6 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}) {
           depthCapHit: false,
         };
       }
-      options.onEvent?.({ type: "error", url: `${HOST}/broken`, detail: "HTTP 500" });
       return {
         status: "completed",
         pages: [
@@ -118,7 +124,7 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}) {
     },
     ...overrides,
   };
-  return { deps, finished, crawls, recorded };
+  return { deps, finished, crawls, recorded, assessments };
 }
 
 test("a run crawls, discovers, fetches sitemap-only candidates, records one request per page", async () => {
@@ -142,7 +148,15 @@ test("a run crawls, discovers, fetches sitemap-only candidates, records one requ
   assert.equal(run?.status, "succeeded");
   assert.equal(run?.candidatesFound, 2);
   assert.equal(run?.requestsCreated, 2);
-  assert.deepEqual(run?.errors, [{ url: `${HOST}/broken`, detail: "error: HTTP 500" }]);
+  assert.deepEqual(run?.errors, []);
+  const [assessment] = h.assessments;
+  assert.deepEqual(assessment?.foundUrls, [
+    `${HOST}/cards/gold/`,
+    `${HOST}/credit-cards/platinum`,
+    `${HOST}/cards/gold`,
+  ]);
+  assert.equal(assessment?.coversUrl(`${HOST}/cards/titanium`), true);
+  assert.equal(assessment?.coversUrl("https://other.example/cards/titanium"), false);
 });
 
 test("a bank already being crawled is skipped, not crawled twice", async () => {
@@ -198,4 +212,30 @@ test("a crawl that breaks closes the run as failed with the reason, then rethrow
   );
   assert.equal(h.finished[0]?.status, "failed");
   assert.equal(h.finished[0]?.error, "DNS lookup failed");
+  assert.equal(h.assessments.length, 0);
+});
+
+test("limited primary coverage reaches the guard and reports a suspect outcome", async () => {
+  const h = harness({ extractor: null });
+  const crawl = h.deps.crawl;
+  h.deps.crawl = async (options) => ({ ...(await crawl(options)), pageCapHit: true });
+  const outcome = await createBankCrawler(h.deps)(bank, {
+    signal: new AbortController().signal,
+    log: createMemoryLogger(),
+  });
+  assert.equal(outcome.status, "aborted_guard");
+  assert.match(h.assessments[0]?.incompleteReason ?? "", /coverage limit/);
+});
+
+test("a shutdown after discovery never assesses absences", async () => {
+  const controller = new AbortController();
+  const h = harness({ extractor: null, saveDiscovery: async () => controller.abort() });
+  await assert.rejects(
+    createBankCrawler(h.deps)(bank, {
+      signal: controller.signal,
+      log: createMemoryLogger(),
+    }),
+  );
+  assert.equal(h.assessments.length, 0);
+  assert.equal(h.finished[0]?.status, "failed");
 });

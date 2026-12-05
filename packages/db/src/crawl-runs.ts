@@ -106,15 +106,15 @@ export async function startCrawlRun(
       if (running) {
         if (now.getTime() - running.startedAt.getTime() < staleMs)
           return { started: false, reason: "already_running", runId: running.id } as const;
-        await tx.crawlRun.update({
-          where: { id: running.id },
+        const closed = await tx.crawlRun.updateMany({
+          where: { id: running.id, status: "running" },
           data: {
             status: "failed",
             finishedAt: now,
             error: "Abandoned: still marked running after its worker stopped",
           },
         });
-        closedStaleRunId = running.id;
+        if (closed.count) closedStaleRunId = running.id;
       }
       const run = await tx.crawlRun.create({
         data: { bankId, trigger, status: "running", startedAt: now },

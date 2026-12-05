@@ -18,6 +18,11 @@ const identitySelect = {
   normalisedName: true,
   status: true,
   updatedAt: true,
+  createdAt: true,
+  publishedAt: true,
+  consecutiveAbsences: true,
+  lastSeenAt: true,
+  sourceId: true,
 } satisfies Prisma.CardSelect;
 
 export function findBankCardIdentities(db: Prisma.TransactionClient, bankId: string) {

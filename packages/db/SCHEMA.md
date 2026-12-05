@@ -93,6 +93,14 @@ The extraction recorder resolves the identity again against the current catalogu
 
 An administrator confirms a stored proposal in **Card URL matches**. The transaction checks the registered bank origin, the current card version, and ownership of the new URL. It records the reviewer and updates the existing card's canonical URL while keeping its ID, publication state and provenance links. Old discovery records have a null identity until their run is recorded again.
 
+### Withdrawal safety
+
+SFT-73 assesses presence when the scheduled crawl finishes. The transaction locks the open run and commits its final status, presence updates and any withdrawal requests together. An inclusive 40% drop from the last completed successful run for that bank marks the run `aborted_guard`. Incomplete discovery also uses that status. The explanation appears in the existing **Crawl runs** detail page. Failed and suspect runs supply neither absence evidence nor future baselines.
+
+A trusted positive run with a positive prior baseline can advance absences for published cards in its host and robots scope. The first trustworthy run establishes a baseline. Card identities with inconclusive URLs or active URL-move proposals wait for clearer evidence. An exact canonical sighting on a trusted run clears the counter and sets `last_seen_at`.
+
+On the third valid absence the worker queues one pending `withdrawal` linked to the card, its existing source and the finishing crawl. Its payload includes the absence count and last sighting. A replay cannot increment twice, and an open withdrawal prevents a new duplicate. Decisions on pending withdrawals belong to SFT-74, which should re-check the current presence evidence before applying one. SFT-79 can use trusted sightings for verification-date refresh. The guard writes observation metadata only.
+
 ## Tables
 
 | Table                     | What it holds                                                                                                                                                                                                                                                                                                                                                                                                 |

@@ -72,3 +72,4 @@ export {
 } from "./crawl-runs.js";
 
 export * from "@prisma/client";
+export { completeCrawlWithWithdrawalGuard, type CrawlPresence } from "./withdrawal-guard.js";
