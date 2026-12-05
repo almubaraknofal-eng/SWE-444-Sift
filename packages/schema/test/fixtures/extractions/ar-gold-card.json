@@ -1,0 +1,34 @@
+{
+  "language": "ar",
+  "isCardPage": true,
+  "name": "بطاقة المثال الذهبية للاسترداد النقدي",
+  "bankName": "بنك المثال",
+  "network": "visa",
+  "rewardType": "cashback",
+  "shariaCompliant": true,
+  "minMonthlyIncome": 8000,
+  "fees": {
+    "annualFee": 350,
+    "issuanceFee": 0,
+    "supplementaryCardFee": 100,
+    "fxMarkupPct": 2.75,
+    "cashAdvanceFee": 75,
+    "latePaymentFee": 100
+  },
+  "feeWaiverCondition": "تُعفى من الرسوم السنوية عند إنفاق 30,000 ريال في السنة.",
+  "rewardTiers": [
+    {
+      "rewardType": "cashback",
+      "spendingCategory": "dining",
+      "rate": 1.5,
+      "rateUnit": "percent",
+      "cap": 200,
+      "capPeriod": "monthly",
+      "minSpend": null,
+      "condition": "على مشتريات المطاعم."
+    }
+  ],
+  "eligibility": "المواطنون والمقيمون من عمر 21 سنة فأكثر.",
+  "benefitsDescription": "دخول صالات المطارات مرتين في السنة.",
+  "rewardConditions": "يُضاف الاسترداد النقدي شهرياً."
+}
