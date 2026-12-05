@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { parseCardForm } from "@sift/schema";
 import { AccessDenied, requireAdmin, type Identity } from "@/lib/auth/guards";
+import { approveWithdrawal, rejectWithdrawal } from "@sift/db";
 import {
   approvePendingRequest,
   findPendingRequest,
@@ -87,4 +88,24 @@ export async function approveRequestAction(
       : { errors: {}, formError: "unavailable" };
   if (!result.ok) return { errors: result.errors, formError: result.formError ?? "invalid" };
   redirect(`/${locale}/admin/requests?approved=${publish ? "published" : "draft"}`);
+}
+
+/** Approve a withdrawal (S-36): the card is archived. */
+export async function approveWithdrawalAction(locale: Locale, requestId: string) {
+  if (!isLocale(locale)) return;
+  const identity = await admin(locale);
+  const done = await approveWithdrawal(requestId, { userId: identity.id });
+  if (!done) redirect(back(locale, requestId, "error=closed"));
+  redirect(`/${locale}/admin/requests?withdrawal=approved`);
+}
+
+/** Reject a withdrawal with a reason (S-36): the card stays published. */
+export async function rejectWithdrawalAction(locale: Locale, requestId: string, form: FormData) {
+  if (!isLocale(locale)) return;
+  const identity = await admin(locale);
+  const reason = String(form.get("reason") ?? "");
+  if (!reason.trim()) redirect(back(locale, requestId, "error=reason"));
+  const done = await rejectWithdrawal(requestId, { userId: identity.id, reason });
+  if (!done) redirect(back(locale, requestId, "error=closed"));
+  redirect(`/${locale}/admin/requests?withdrawal=rejected`);
 }

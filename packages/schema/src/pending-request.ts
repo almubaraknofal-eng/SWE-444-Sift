@@ -36,6 +36,8 @@ export interface PendingPayload {
   pageText: string;
   /** Other URLs that led to the same page in the same crawl run (S-43). */
   duplicateUrls?: string[];
+  /** Found on the bank's first crawl, or on a later re-check (S-37). */
+  origin?: "first_crawl" | "recheck";
   /** The administrator's per-field decisions so far (S-30). Saved as they go. */
   review?: ReviewState;
 }
@@ -54,6 +56,7 @@ export function pendingPayload(input: {
   validation: ExtractionValidation;
   pageText: string;
   duplicateUrls?: string[];
+  origin?: "first_crawl" | "recheck";
 }): PendingPayload {
   const { validation } = input;
   return {
@@ -67,6 +70,7 @@ export function pendingPayload(input: {
     missingFields: validation.ok ? validation.missingFields : [],
     pageText: input.pageText,
     ...(input.duplicateUrls?.length ? { duplicateUrls: input.duplicateUrls } : {}),
+    ...(input.origin ? { origin: input.origin } : {}),
   };
 }
 

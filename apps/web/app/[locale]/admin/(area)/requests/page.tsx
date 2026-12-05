@@ -24,7 +24,13 @@ export default async function RequestsPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ bank?: string; order?: string; approved?: string; rejected?: string }>;
+  searchParams: Promise<{
+    bank?: string;
+    order?: string;
+    approved?: string;
+    rejected?: string;
+    withdrawal?: string;
+  }>;
 }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
@@ -37,11 +43,13 @@ export default async function RequestsPage({
     listBanksWithRequests(),
   ]);
   const notice =
-    query.approved === "published" || query.approved === "draft"
-      ? copy.approved[query.approved]
-      : query.rejected
-        ? copy.rejected
-        : null;
+    query.withdrawal === "approved" || query.withdrawal === "rejected"
+      ? copy.withdrawal[query.withdrawal]
+      : query.approved === "published" || query.approved === "draft"
+        ? copy.approved[query.approved]
+        : query.rejected
+          ? copy.rejected
+          : null;
 
   return (
     <section aria-labelledby="requests-heading" className="flex flex-col gap-5">
@@ -90,8 +98,8 @@ export default async function RequestsPage({
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-start font-semibold">
-                  {row.name ? (
-                    <bdi>{row.name}</bdi>
+                  {(row.name ?? row.cardNames[locale]) ? (
+                    <bdi>{row.name ?? row.cardNames[locale]}</bdi>
                   ) : (
                     <span className="text-platinum-deep">{copy.untitled}</span>
                   )}
@@ -101,8 +109,15 @@ export default async function RequestsPage({
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="rounded-sm border border-line px-2 py-1 text-label">
-                    {copy.status[row.status as keyof typeof copy.status]}
+                    {row.kind === "withdrawal"
+                      ? copy.kind.withdrawal
+                      : copy.status[row.status as keyof typeof copy.status]}
                   </span>
+                  {row.origin && (
+                    <span className="rounded-sm border border-line px-2 py-1 text-label">
+                      {copy.origin[row.origin]}
+                    </span>
+                  )}
                   {row.reviewStarted && (
                     <span className="rounded-sm border border-line px-2 py-1 text-label">
                       {copy.inProgress}
