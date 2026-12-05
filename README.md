@@ -33,6 +33,8 @@ That's the whole setup. If `pnpm build` passes on a fresh clone, your environmen
 
 Run `pnpm check` before you open a pull request.
 
+**Card extraction (SFT-56).** The provider decision and budget are in [`docs/ai-provider.md`](docs/ai-provider.md), and how structured output works is in [`docs/llm-structured-output.md`](docs/llm-structured-output.md). Zod is covered in [`docs/zod-learning.md`](docs/zod-learning.md).
+
 **Vitest unit testing (SFT-83).** Add a fixture-backed normalisation test and run it locally. [Vitest learning guide](docs/vitest-learning.md)
 
 **Deployment.** Pull requests get a Vercel preview, and merges to `main` deploy to production, in both cases only after the `ci` workflow passes in GitHub Actions. The ingestion worker runs separately on Railway, built from `apps/ingest/Dockerfile` (Playwright browsers included), and redeploys only when its own code or the shared packages change. Setup, environment variables, rollback and verification for both: [`docs/deploy.md`](docs/deploy.md).
