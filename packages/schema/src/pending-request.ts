@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ChangeReviewState } from "./change-review.js";
 import type { CardFormInput } from "./card-form.js";
 import {
   EXTRACTED_SCALAR_FIELDS,
@@ -40,6 +41,8 @@ export interface PendingPayload {
   origin?: "first_crawl" | "recheck";
   /** The administrator's per-field decisions so far (S-30). Saved as they go. */
   review?: ReviewState;
+  /** SFT-72 decisions on a canonical diff, independent of new-card extraction review. */
+  changeReview?: ChangeReviewState;
 }
 
 export type SalvagedDraft = Partial<Omit<ExtractedCard, "fees">> & {

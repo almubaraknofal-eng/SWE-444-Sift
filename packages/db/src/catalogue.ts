@@ -316,8 +316,8 @@ function cardDetailSelect(locale: Locale) {
 }
 
 /** Public detail lookup. Drafts and archived cards are excluded in the database itself. */
-export function findPublishedCardById(id: string, locale: Locale) {
-  return prisma.card.findFirst({
+export function findPublishedCardById(id: string, locale: Locale, db: CatalogueDb = prisma) {
+  return db.card.findFirst({
     where: { id, status: "published" },
     select: cardDetailSelect(locale),
   });

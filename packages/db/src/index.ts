@@ -1,3 +1,10 @@
+export {
+  loadChangeReview,
+  listChangeReviews,
+  decideChanges,
+  type ChangeRow,
+  type ChangeResult,
+} from "./change-review.js";
 /**
  * @sift/db — database access shared by the web app and the ingestion worker.
  *
