@@ -27,4 +27,5 @@ export * from "./card-form.js";
 export * from "./bank-form.js";
 export * from "./extraction.js";
 export * from "./pending-request.js";
+export * from "./withdrawal-request.js";
 export * from "./diff.js";

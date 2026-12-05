@@ -33,7 +33,7 @@ export default async function RequestsPage({
   const query = await searchParams;
   const order = query.order === "newest" ? "newest" : "oldest";
   const [rows, banks] = await Promise.all([
-    loadQueue(query.bank || undefined, order),
+    loadQueue(query.bank || undefined, order, locale),
     listBanksWithRequests(),
   ]);
   const notice =
@@ -93,13 +93,20 @@ export default async function RequestsPage({
                   {row.name ? (
                     <bdi>{row.name}</bdi>
                   ) : (
-                    <span className="text-platinum-deep">{copy.untitled}</span>
+                    <span className="text-platinum-deep">
+                      {row.kind === "withdrawal" ? copy.withdrawal.title : copy.untitled}
+                    </span>
                   )}
                   <span className="ms-2 font-normal text-platinum-deep">
                     {locale === "ar" ? row.bank.nameAr : row.bank.nameEn}
                   </span>
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
+                  {row.kind === "withdrawal" && row.name && (
+                    <span className="rounded-sm border border-line px-2 py-1 text-label">
+                      {copy.withdrawal.title}
+                    </span>
+                  )}
                   <span className="rounded-sm border border-line px-2 py-1 text-label">
                     {copy.status[row.status as keyof typeof copy.status]}
                   </span>
@@ -118,7 +125,9 @@ export default async function RequestsPage({
                 <dd className="min-w-0 break-all">
                   <bdi dir="ltr">{row.source.url}</bdi>
                 </dd>
-                <dt className="text-platinum-deep">{copy.colExtracted}</dt>
+                <dt className="text-platinum-deep">
+                  {row.kind === "withdrawal" ? copy.withdrawal.requestedAt : copy.colExtracted}
+                </dt>
                 <dd>{formatDate(row.extractedAt, locale, WHEN)}</dd>
                 <dt className="text-platinum-deep">{copy.colRun}</dt>
                 <dd>

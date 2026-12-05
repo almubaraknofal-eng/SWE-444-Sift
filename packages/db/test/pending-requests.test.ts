@@ -124,6 +124,7 @@ test("pending requests", { skip }, async (t) => {
         assert.ok(result.recorded);
         const row = await findPendingRequest(result.id, db);
         assert.equal(row?.kind, "field_change");
+        assert.equal(row?.kind, "field_change");
         assert.equal(row?.cardId, card.id);
         assert.equal(row?.status, "pending");
         assert.equal(row?.crawlRun?.id, run.id);
@@ -189,6 +190,7 @@ test("pending requests", { skip }, async (t) => {
         );
         assert.ok(result.recorded);
         const stored = await findPendingRequest(result.id, db);
+        assert.ok(stored && stored.kind !== "withdrawal");
         assert.equal(stored?.status, "failed_validation");
         assert.equal(stored?.payload.raw, raw);
         assert.equal(stored?.payload.draft, null);
@@ -243,6 +245,7 @@ test("pending requests", { skip }, async (t) => {
     await t.test("review progress is kept", async () => {
       assert.ok(await saveReviewProgress(gold.id, { name: { decision: "accept" } }, db));
       const stored = await findPendingRequest(gold.id, db);
+      assert.ok(stored && stored.kind !== "withdrawal");
       assert.deepEqual(stored?.payload.review, { name: { decision: "accept" } });
       assert.equal(stored?.payload.raw, draftJson, "saving progress keeps the raw response");
       const [row] = await listPendingRequests({ bankId: bankA.id }, db);

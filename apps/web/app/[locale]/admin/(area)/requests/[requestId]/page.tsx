@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { PendingRequestDetail } from "@sift/db";
 import {
   CARD_NETWORKS,
   CARD_REWARD_TYPES,
@@ -12,8 +13,8 @@ import {
 import { requireAdminPage } from "@/lib/admin/access";
 import { findPendingRequest } from "@/lib/admin/requests";
 import { fieldLabel } from "@/lib/admin/field-label";
-import { formatDate } from "@/lib/format";
-import { getMessages, isLocale } from "@/lib/i18n";
+import { formatDate, formatNumber } from "@/lib/format";
+import { getMessages, isLocale, type Locale } from "@/lib/i18n";
 import { inputStyle, primaryButton, secondaryButton, textLink } from "@/components/auth/styles";
 import { rejectRequestAction, saveReviewAction } from "../actions";
 
@@ -41,6 +42,78 @@ const LONG = new Set<ExtractedScalarField>([
   "rewardConditions",
 ]);
 
+function WithdrawalDetails({
+  request,
+  locale,
+}: {
+  request: Extract<PendingRequestDetail, { kind: "withdrawal" }>;
+  locale: Locale;
+}) {
+  const copy = getMessages(locale).admin.requests;
+  const labels = copy.withdrawal;
+  const name = request.card?.translations.find((text) => text.locale === locale)?.name;
+  const { consecutiveAbsences, lastSeenAt } = request.payload;
+  const crawl = request.crawlRun;
+  return (
+    <section aria-labelledby="withdrawal-heading" className="flex flex-col gap-4">
+      <Link className={`${textLink} self-start`} href={`/${locale}/admin/requests`}>
+        {copy.review.back}
+      </Link>
+      <h1 id="withdrawal-heading" className="text-title font-bold">
+        {labels.title}
+      </h1>
+      {request.status === "pending" && (
+        <span className="self-start rounded-sm border border-line px-2 py-1 text-label">
+          {copy.status.pending}
+        </span>
+      )}
+      {name && (
+        <p className="font-semibold">
+          <bdi>{name}</bdi>
+        </p>
+      )}
+      <p>{labels.evidence}</p>
+      <dl className="grid gap-x-6 gap-y-2 rounded-md border border-line bg-white p-4 sm:grid-cols-[auto_1fr]">
+        <dt className="text-platinum-deep">{copy.review.bank}</dt>
+        <dd>{locale === "ar" ? request.bank.nameAr : request.bank.nameEn}</dd>
+        <dt className="text-platinum-deep">{labels.absences}</dt>
+        <dd>{formatNumber(consecutiveAbsences, locale)}</dd>
+        <dt className="text-platinum-deep">{labels.lastSeen}</dt>
+        <dd>
+          {lastSeenAt ? (
+            <time dateTime={lastSeenAt}>{formatDate(lastSeenAt, locale, WHEN)}</time>
+          ) : (
+            labels.unknown
+          )}
+        </dd>
+        <dt className="text-platinum-deep">{labels.requestedAt}</dt>
+        <dd>
+          <time dateTime={request.createdAt.toISOString()}>
+            {formatDate(request.createdAt, locale, WHEN)}
+          </time>
+        </dd>
+        <dt className="text-platinum-deep">{copy.review.source}</dt>
+        <dd className="min-w-0 wrap-anywhere">
+          <bdi dir="ltr">{request.source.url}</bdi>
+        </dd>
+        <dt className="text-platinum-deep">{copy.review.run}</dt>
+        <dd>
+          {crawl ? (
+            <Link
+              className={textLink}
+              href={`/${locale}/admin/crawl-runs/${encodeURIComponent(crawl.id)}`}
+            >
+              <bdi dir="ltr">{crawl.id}</bdi> · {formatDate(crawl.startedAt, locale, WHEN)}
+            </Link>
+          ) : (
+            copy.noRun
+          )}
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
 /**
  * One pending request, field by field (S-30), beside the page it came from. A failed extraction
  * (S-32) shows why it failed and goes straight to the pre-filled card form.
@@ -57,6 +130,7 @@ export default async function ReviewRequestPage({
   await requireAdminPage(locale);
   const request = await findPendingRequest(requestId);
   if (!request) notFound();
+  if (request.kind === "withdrawal") return <WithdrawalDetails request={request} locale={locale} />;
   const messages = getMessages(locale);
   const copy = messages.admin.requests;
   const r = copy.review;

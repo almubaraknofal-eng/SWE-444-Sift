@@ -6,6 +6,7 @@ import {
   prisma,
   rejectPendingRequest,
   saveReviewProgress,
+  type ExtractionRequestDetail,
   type PendingRequestDetail,
   type QueueOrder,
 } from "@sift/db";
@@ -15,6 +16,7 @@ import {
   reviewedCardFormInput,
   type CardFormInput,
   type CardFormValues,
+  type Locale,
   type ReviewState,
 } from "@sift/schema";
 import { saveCard, type SaveCardResult } from "./cards";
@@ -22,8 +24,8 @@ import { saveCard, type SaveCardResult } from "./cards";
 export { findPendingRequest, rejectPendingRequest, saveReviewProgress };
 
 /** The queue, newest or oldest first, optionally for one bank (S-46). */
-export function loadQueue(bankId: string | undefined, order: QueueOrder) {
-  return listPendingRequests({ bankId, order });
+export function loadQueue(bankId: string | undefined, order: QueueOrder, locale: Locale) {
+  return listPendingRequests({ bankId, order, locale });
 }
 
 export function listBanksWithRequests() {
@@ -57,7 +59,7 @@ export function reviewFromForm(form: FormData): ReviewState | null {
  * The card form for a request: the reviewed draft (S-30), or for a failed extraction whatever
  * was salvaged from it (S-32). Its source link is always the request's own page.
  */
-export function cardFormForRequest(request: PendingRequestDetail): CardFormInput {
+export function cardFormForRequest(request: ExtractionRequestDetail): CardFormInput {
   const { payload } = request;
   const context = { bankId: request.bankId, sourceUrl: request.source.url };
   if (payload.draft) return reviewedCardFormInput(payload.draft, payload.review ?? {}, context);

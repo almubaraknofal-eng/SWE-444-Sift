@@ -8,6 +8,8 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import {
   diffDrafts,
   readPendingPayload,
+  readWithdrawalPayload,
+  type Locale,
   type PendingPayload,
   type ReviewState,
 } from "@sift/schema";
@@ -128,7 +130,7 @@ export type QueueOrder = "oldest" | "newest";
  * with their source URL, extraction time and originating crawl run. Filter by bank; sort by age.
  */
 export async function listPendingRequests(
-  options: { bankId?: string; order?: QueueOrder } = {},
+  options: { bankId?: string; order?: QueueOrder; locale?: Locale } = {},
   db: Db = prisma,
 ) {
   const rows = await db.pendingRequest.findMany({
@@ -146,15 +148,23 @@ export async function listPendingRequests(
       bank: { select: { id: true, nameAr: true, nameEn: true } },
       source: { select: { url: true } },
       crawlRun: { select: { id: true, startedAt: true, trigger: true } },
+      card: {
+        select: {
+          translations: { where: { locale: options.locale ?? "en" }, select: { name: true } },
+        },
+      },
     },
   });
-  return rows.map(({ payload, ...row }) => {
-    const data = readPendingPayload(payload);
+  return rows.map(({ payload, card, ...row }) => {
+    const data = row.kind === "withdrawal" ? null : readPendingPayload(payload);
     return {
       ...row,
       extractedAt: data ? new Date(data.extractedAt) : row.createdAt,
       language: data?.language ?? null,
-      name: data?.draft?.name ?? data?.salvaged?.name ?? null,
+      name:
+        row.kind === "withdrawal"
+          ? (card?.translations[0]?.name ?? null)
+          : (data?.draft?.name ?? data?.salvaged?.name ?? null),
       missingFields: data?.missingFields ?? [],
       reviewStarted: Boolean(data?.review && Object.keys(data.review).length > 0),
     };
@@ -177,6 +187,7 @@ export async function findPendingRequest(id: string, db: Db = prisma) {
       reviewedAt: true,
       reviewNote: true,
       cardId: true,
+      card: { select: { translations: { select: { locale: true, name: true } } } },
       bankId: true,
       bank: { select: { nameAr: true, nameEn: true } },
       source: { select: { id: true, url: true, fetchedAt: true } },
@@ -184,16 +195,23 @@ export async function findPendingRequest(id: string, db: Db = prisma) {
     },
   });
   if (!row) return null;
-  const payload = readPendingPayload(row.payload);
+  const { kind, payload: stored, validationErrors, ...metadata } = row;
+  if (kind === "withdrawal") {
+    const payload = readWithdrawalPayload(stored);
+    return payload ? { ...metadata, kind, payload } : null;
+  }
+  const payload = readPendingPayload(stored);
   if (!payload) return null;
   return {
-    ...row,
+    ...metadata,
+    kind,
     payload,
-    validationErrors: Array.isArray(row.validationErrors) ? row.validationErrors.map(String) : [],
+    validationErrors: Array.isArray(validationErrors) ? validationErrors.map(String) : [],
   };
 }
 
 export type PendingRequestDetail = NonNullable<Awaited<ReturnType<typeof findPendingRequest>>>;
+export type ExtractionRequestDetail = Exclude<PendingRequestDetail, { kind: "withdrawal" }>;
 
 const OPEN = { in: ["pending", "failed_validation"] as ("pending" | "failed_validation")[] };
 
@@ -205,7 +223,7 @@ export async function saveReviewProgress(
 ): Promise<boolean> {
   return db.$transaction(async (tx) => {
     const row = await tx.pendingRequest.findFirst({
-      where: { id, status: OPEN },
+      where: { id, status: OPEN, kind: { not: "withdrawal" } },
       select: { payload: true },
     });
     const payload = row && readPendingPayload(row.payload);
@@ -227,7 +245,7 @@ export async function rejectPendingRequest(
   const reason = reviewer.reason.trim();
   if (!reason) return false;
   const { count } = await db.pendingRequest.updateMany({
-    where: { id, status: OPEN },
+    where: { id, status: OPEN, kind: { not: "withdrawal" } },
     data: {
       status: "rejected",
       reviewedById: reviewer.userId,
@@ -248,7 +266,7 @@ export async function markPendingRequestApproved(
   approval: { userId: string; cardId: string; now: Date },
 ): Promise<void> {
   const { count } = await tx.pendingRequest.updateMany({
-    where: { id, status: OPEN },
+    where: { id, status: OPEN, kind: { not: "withdrawal" } },
     data: {
       status: "approved",
       cardId: approval.cardId,

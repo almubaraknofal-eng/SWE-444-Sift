@@ -99,7 +99,7 @@ SFT-73 assesses presence when the scheduled crawl finishes. The transaction lock
 
 A trusted positive run with a positive prior baseline can advance absences for published cards in its host and robots scope. The first trustworthy run establishes a baseline. Card identities with inconclusive URLs or active URL-move proposals wait for clearer evidence. An exact canonical sighting on a trusted run clears the counter and sets `last_seen_at`.
 
-On the third valid absence the worker queues one pending `withdrawal` linked to the card, its existing source and the finishing crawl. Its payload includes the absence count and last sighting. A replay cannot increment twice, and an open withdrawal prevents a new duplicate. Decisions on pending withdrawals belong to SFT-74, which should re-check the current presence evidence before applying one. SFT-79 can use trusted sightings for verification-date refresh. The guard writes observation metadata only.
+On the third valid absence the worker queues one pending `withdrawal` linked to the card, its existing source and the finishing crawl. Its versioned evidence payload contains the absence count and nullable ISO last sighting. The queue opens a read-only detail view with that evidence and the originating crawl from `crawl_run_id`. It also reads older unversioned evidence from the development seed. A replay cannot increment twice, and an open withdrawal prevents a new duplicate. Decisions on pending withdrawals belong to SFT-74, which should re-check the current presence evidence before applying one. SFT-79 can use trusted sightings for verification-date refresh. The guard writes observation metadata only.
 
 ## Tables
 

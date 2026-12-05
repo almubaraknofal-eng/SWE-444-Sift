@@ -476,8 +476,16 @@
       }
     },
     "requests": {
+      "withdrawal": {
+        "title": "Withdrawal request",
+        "evidence": "The card was missing from consecutive valid crawls.",
+        "absences": "Consecutive absences",
+        "lastSeen": "Last seen",
+        "requestedAt": "Requested at",
+        "unknown": "No sighting recorded"
+      },
       "heading": "Pending requests",
-      "description": "Cards the pipeline found and extracted. Nothing here is public: every request waits for you, and only a card you publish appears in the catalogue.",
+      "description": "Review new cards, changes, and proposed withdrawals from the crawl pipeline.",
       "empty": "No requests are waiting.",
       "filterBank": "Bank",
       "allBanks": "All banks",

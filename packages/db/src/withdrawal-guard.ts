@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { withdrawalPayload, WITHDRAWAL_ABSENCES_REQUIRED } from "@sift/schema";
 import {
   classifyCardIdentity,
   discoveryIdentityUrl,
@@ -6,8 +7,6 @@ import {
 } from "./card-identity.js";
 import { prisma } from "./client.js";
 import { finishCrawlRun, type FinishCrawlRun } from "./crawl-runs.js";
-
-const ABSENCES_REQUIRED = 3;
 
 export interface CrawlPresence {
   /** Candidate URLs, including aliases observed in this run. */
@@ -130,7 +129,7 @@ export async function completeCrawlWithWithdrawalGuard(
         where: current,
         data: { consecutiveAbsences: { increment: 1 }, updatedAt: card.updatedAt },
       });
-      if (!count || card.consecutiveAbsences !== ABSENCES_REQUIRED - 1) continue;
+      if (!count || card.consecutiveAbsences !== WITHDRAWAL_ABSENCES_REQUIRED - 1) continue;
       const waiting = await tx.pendingRequest.findFirst({
         where: {
           cardId: card.id,
@@ -148,11 +147,7 @@ export async function completeCrawlWithWithdrawalGuard(
           cardId: card.id,
           crawlRunId: runId,
           sourceId: card.sourceId,
-          payload: {
-            reason: "Card not found in 3 consecutive crawl runs.",
-            consecutiveAbsences: ABSENCES_REQUIRED,
-            lastSeenAt: card.lastSeenAt?.toISOString() ?? null,
-          },
+          payload: withdrawalPayload(card.lastSeenAt),
           createdAt: now,
         },
       });

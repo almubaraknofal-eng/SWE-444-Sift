@@ -50,6 +50,7 @@ export {
   recordExtraction,
   rejectPendingRequest,
   saveReviewProgress,
+  type ExtractionRequestDetail,
   type PendingQueueRow,
   type PendingRequestDetail,
   type QueueOrder,
