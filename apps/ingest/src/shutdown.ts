@@ -21,6 +21,11 @@ export interface ShutdownOptions {
   signals?: NodeJS.Signals[];
   source?: SignalSource;
   exit?: (code: number) => void;
+  /**
+   * Unref the hard-timeout timer so it never keeps a finished process alive (default true).
+   * Tests pass false: with nothing else pending, an unref'd timer lets Node end the test early.
+   */
+  unrefHardTimer?: boolean;
 }
 
 /** Installs the handlers. Returns a function that removes them again (used by tests). */
@@ -32,6 +37,7 @@ export function installShutdown(options: ShutdownOptions): () => void {
     signals = ["SIGTERM", "SIGINT"],
     source = process,
     exit = (code) => process.exit(code),
+    unrefHardTimer = true,
   } = options;
   let shuttingDown = false;
   let exited = false;
@@ -53,7 +59,7 @@ export function installShutdown(options: ShutdownOptions): () => void {
       log.error("Shutdown took too long: exiting now", { event: "shutdown.timeout", signal });
       exitOnce(1);
     }, hardTimeoutMs);
-    hardTimer.unref?.();
+    if (unrefHardTimer) hardTimer.unref?.();
     onShutdown(signal)
       .then((code) => {
         log.info("Shutdown complete", { event: "shutdown.complete", signal, exitCode: code });

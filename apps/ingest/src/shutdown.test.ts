@@ -15,6 +15,7 @@ function setup(onShutdown: () => Promise<number>, hardTimeoutMs = 1000) {
     onShutdown,
     hardTimeoutMs,
     source,
+    unrefHardTimer: false,
     exit: (code) => {
       exits.push(code);
       exited(code);
