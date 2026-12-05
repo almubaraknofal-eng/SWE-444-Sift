@@ -17,6 +17,12 @@ export {
   type PublishedCardSummaryRow,
 } from "./catalogue.js";
 export {
+  findDiscoveryCandidates,
+  saveDiscoveryCandidates,
+  type DiscoveryCandidateInput,
+  type DiscoveryCandidateRow,
+} from "./discovery.js";
+export {
   addToShortlist,
   findShortlist,
   findShortlistCardIds,

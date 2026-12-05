@@ -139,6 +139,23 @@ enum CrawlTrigger {
   @@map("crawl_trigger")
 }
 
+/// Which card-page discovery stage found (or, for ai, decided) a URL (SFT-50).
+enum DiscoveryStage {
+  sitemap
+  heuristic
+  ai
+
+  @@map("discovery_stage")
+}
+
+enum DiscoveryDecision {
+  candidate
+  rejected
+  pending
+
+  @@map("discovery_decision")
+}
+
 // ─── Banks and their sources ────────────────────────────────────────────────
 
 model Bank {
@@ -465,12 +482,38 @@ model CrawlRun {
   cardsFound   Int            @default(0) @map("cards_found")
   error        String?
 
-  bank            Bank             @relation(fields: [bankId], references: [id], onDelete: Restrict)
-  pendingRequests PendingRequest[]
+  bank                Bank                 @relation(fields: [bankId], references: [id], onDelete: Restrict)
+  pendingRequests     PendingRequest[]
+  discoveryCandidates DiscoveryCandidate[]
 
   @@index([bankId, startedAt])
   @@index([status])
   @@map("crawl_run")
+}
+
+/// One URL that card-page discovery considered in a crawl run, and what it decided (SFT-50).
+/// The audit trail an admin reads to see which stage found each candidate. Never published.
+model DiscoveryCandidate {
+  id         String            @id @default(cuid())
+  crawlRunId String            @map("crawl_run_id")
+  url        String
+  stage      DiscoveryStage
+  decision   DiscoveryDecision
+  reason     String
+  /// 0–1, from the classifier (ai stage only). CHECK in the migration.
+  confidence Float?
+  /// The classifier's id, e.g. "deterministic-stub-v1" (ai stage only).
+  classifier String?
+  /// The sitemap file or the page the URL was seen on.
+  foundOn    String            @map("found_on")
+  linkText   String?           @map("link_text")
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  crawlRun CrawlRun @relation(fields: [crawlRunId], references: [id], onDelete: Cascade)
+
+  @@unique([crawlRunId, url])
+  @@index([crawlRunId, decision])
+  @@map("discovery_candidate")
 }
 
 /// Anything the pipeline proposes, held out of the public catalogue until an admin
