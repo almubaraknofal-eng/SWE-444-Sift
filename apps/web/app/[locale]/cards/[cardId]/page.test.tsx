@@ -6,6 +6,10 @@ import { getTranslator } from "@/lib/i18n";
 import CardDetailLayout from "./layout";
 import CardDetailPage from "./page";
 
+vi.mock("@/lib/selection-state", () => ({
+  loadSelectionState: async () => ({ compared: [] }),
+}));
+vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
 vi.mock("@sift/db", () => ({ findPublishedCardById: vi.fn() }));
 vi.mock("@/lib/fonts", () => ({ fontVariables: "" }));
 vi.mock("@/components/LocaleSwitch", () => ({ LocaleSwitch: () => null }));
@@ -56,6 +60,8 @@ describe("card detail route", () => {
         verifiedAt: new Date("2026-10-21T09:00:00Z"),
         fee: null,
         minMonthlyIncome: null,
+        rewardType: "cashback" as const,
+        shariaCompliant: null,
         rewardTiers: [],
         translations: [
           {
@@ -98,6 +104,8 @@ describe("card detail route", () => {
         verifiedAt: null,
         fee: null,
         minMonthlyIncome: null,
+        rewardType: "cashback" as const,
+        shariaCompliant: null,
         rewardTiers: [],
         translations:
           name === null
@@ -114,8 +122,14 @@ describe("card detail route", () => {
       };
       vi.mocked(findPublishedCardById).mockResolvedValue(card);
       const result = CardDetailPage({ params: Promise.resolve({ locale: "en", cardId: "card" }) });
-      if (name?.trim()) expect((await result).props).toEqual({ card, locale: "en" });
-      else await expect(result).rejects.toThrow("NEXT_NOT_FOUND");
+      if (name?.trim()) {
+        // The page wraps the detail with the comparison controls; find the detail itself.
+        const children = [(await result).props.children].flat() as {
+          props?: Record<string, unknown>;
+        }[];
+        const detail = children.find((child) => child?.props && "card" in child.props);
+        expect(detail?.props).toEqual({ card, locale: "en" });
+      } else await expect(result).rejects.toThrow("NEXT_NOT_FOUND");
     });
   }
 });
