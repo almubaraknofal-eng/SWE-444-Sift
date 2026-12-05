@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Unit tests for apps/web only. Repo-wide test running and CI arrive with SFT-76 / SFT-8.
+// Unit tests for apps/web. The root `pnpm test` (and CI) runs every package's own test script (SFT-76).
 export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },

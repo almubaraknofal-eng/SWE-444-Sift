@@ -18,7 +18,7 @@
     "db:deploy": "pnpm --filter @sift/db db:deploy",
     "db:seed": "pnpm --filter @sift/db db:seed",
     "db:studio": "pnpm --filter @sift/db db:studio",
-    "test": "pnpm -r --if-present run test"
+    "test": "node scripts/check-test-wiring.mjs && pnpm -r --if-present run test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
