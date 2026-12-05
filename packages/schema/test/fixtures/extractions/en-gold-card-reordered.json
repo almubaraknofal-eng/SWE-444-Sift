@@ -1,0 +1,44 @@
+{
+  "language": "en",
+  "isCardPage": true,
+  "name": "Example Gold Cashback Card",
+  "bankName": "Example Bank",
+  "network": "visa",
+  "rewardType": "cashback",
+  "shariaCompliant": true,
+  "minMonthlyIncome": 8000,
+  "fees": {
+    "annualFee": 350,
+    "issuanceFee": 0,
+    "supplementaryCardFee": 100,
+    "fxMarkupPct": 2.75,
+    "cashAdvanceFee": 75,
+    "latePaymentFee": 100
+  },
+  "feeWaiverCondition": "Annual fee waived when you spend SAR 30,000 in a year.",
+  "rewardTiers": [
+    {
+      "rewardType": "cashback",
+      "spendingCategory": "general",
+      "rate": 0.5,
+      "rateUnit": "percent",
+      "cap": null,
+      "capPeriod": null,
+      "minSpend": null,
+      "condition": null
+    },
+    {
+      "rewardType": "cashback",
+      "spendingCategory": "dining",
+      "rate": 1.5,
+      "rateUnit": "percent",
+      "cap": 200,
+      "capPeriod": "monthly",
+      "minSpend": null,
+      "condition": "On dining purchases."
+    }
+  ],
+  "eligibility": "Saudi nationals  and residents aged 21 and over. ",
+  "benefitsDescription": "Airport lounge access twice a year.",
+  "rewardConditions": "Cashback is credited monthly."
+}
