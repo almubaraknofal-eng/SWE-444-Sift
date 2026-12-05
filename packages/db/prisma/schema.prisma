@@ -395,6 +395,9 @@ model User {
   /// Daily digest of changes to shortlisted cards (S-54, S-55). Opt-in.
   digestOptIn      Boolean   @default(false) @map("digest_opt_in")
   unsubscribeToken String    @unique @default(cuid()) @map("unsubscribe_token")
+  /// Set when the email provider reports a hard bounce or a spam complaint (T-15, S-53).
+  /// While set, no email is sent to this address; a bounce also clears email_verified.
+  emailBouncedAt   DateTime? @map("email_bounced_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
@@ -402,6 +405,7 @@ model User {
   sessions        Session[]
   shortlists      Shortlist[]
   reviewedRequest PendingRequest[]
+  digestSends     DigestSend[]
 
   @@index([role])
   @@map("user")
@@ -572,4 +576,24 @@ model CardChange {
   @@index([pendingRequestId])
   @@index([notifiedAt])
   @@map("card_change")
+}
+
+/// One daily digest email (S-54). Unique per user and day, so a retried digest run can never
+/// send the same digest twice: the row is claimed before sending and kept once the send works.
+model DigestSend {
+  id                String    @id @default(cuid())
+  userId            String    @map("user_id")
+  /// The UTC calendar day this digest covers.
+  digestDate        DateTime  @map("digest_date") @db.Date
+  /// The card_change ids this email reported.
+  changeIds         String[]  @map("change_ids")
+  /// The provider's message id, once accepted.
+  providerMessageId String?   @map("provider_message_id")
+  sentAt            DateTime? @map("sent_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, digestDate])
+  @@map("digest_send")
 }

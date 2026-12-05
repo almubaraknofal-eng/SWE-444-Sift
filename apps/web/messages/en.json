@@ -238,7 +238,8 @@
     "pageErrorDescription": "We couldn’t load this page right now. Please try again or return to the catalogue.",
     "retry": "Try again",
     "publicNavigation": "Account navigation",
-    "shortlist": "My shortlist"
+    "shortlist": "My shortlist",
+    "notifications": "Email notifications"
   },
   "admin": {
     "eyebrow": "Sift administration",
@@ -477,5 +478,78 @@
     "unavailableNote": "This card is no longer published, so its details are hidden. You can remove it from your list.",
     "unnamed": "A card that is no longer published",
     "removeNamed": "Remove {name} from shortlist"
+  },
+  "email": {
+    "brand": "Sift",
+    "amountSar": "SAR {amount}",
+    "percent": "{amount}%",
+    "yes": "Yes",
+    "no": "No",
+    "notPublished": "Not published",
+    "footerAccount": "You are receiving this email because you have a Sift account.",
+    "disclaimer": "Sift provides information only and is not financial advice. Check figures with the bank before applying.",
+    "verify": {
+      "subject": "Confirm your email for Sift",
+      "heading": "Confirm your email address",
+      "body": "Confirm this address so Sift can email you when a card on your shortlist changes. The link works once and expires in 24 hours.",
+      "button": "Confirm my email",
+      "linkHint": "If the button does not work, open this link:",
+      "ignore": "If you did not create a Sift account, ignore this email. We will not email this address again."
+    },
+    "digest": {
+      "subject": "Changes to cards on your Sift shortlist",
+      "heading": "Changes to cards on your shortlist",
+      "intro": "A Sift administrator checked each change below against the bank’s official page before approving it.",
+      "before": "Before",
+      "now": "Now",
+      "withdrawn": "This card is no longer offered by the bank.",
+      "viewCard": "View the card on Sift",
+      "bankSource": "Bank’s official page",
+      "unsubscribe": "Stop these emails",
+      "unsubscribeNote": "One click stops these emails. Your shortlist stays as it is."
+    },
+    "fields": {
+      "annualFee": "Annual fee",
+      "issuanceFee": "Issuance fee",
+      "supplementaryCardFee": "Supplementary card fee",
+      "fxMarkup": "Foreign currency fee",
+      "cashAdvanceFee": "Cash withdrawal fee",
+      "latePaymentFee": "Late payment fee",
+      "feeWaiver": "Fee waiver condition",
+      "rewardRate": "Reward rate (tier {number})",
+      "rewardCap": "Reward cap (tier {number})",
+      "minIncome": "Minimum monthly income",
+      "eligibility": "Eligibility requirements",
+      "sharia": "Sharia-compliant",
+      "status": "Availability"
+    }
+  },
+  "notifications": {
+    "title": "Email notifications",
+    "description": "Get one email a day when a card on your shortlist changes. Only important changes are sent: fees, rewards, eligibility, Sharia status, and cards that are withdrawn.",
+    "on": "Notifications are on.",
+    "off": "Notifications are off.",
+    "turnOn": "Turn on notifications",
+    "turnOff": "Turn off notifications",
+    "saved": "Your notification setting was saved.",
+    "unverified": "Confirm your email address first. Until then, Sift sends you no notification emails.",
+    "verified": "Your email address is confirmed.",
+    "bounced": "Emails to this address could not be delivered, so Sift has stopped sending to it.",
+    "resend": "Send the confirmation email again",
+    "resent": "We sent a new confirmation email. It may take a few minutes to arrive.",
+    "resendWait": "A confirmation email was sent less than a minute ago. Please wait before asking for another.",
+    "verifyTitle": "Confirm your email",
+    "verifyIntro": "Press the button to confirm this email address for your Sift account.",
+    "verifyButton": "Confirm my email",
+    "verifyDone": "Thank you. Your email address is confirmed.",
+    "verifyInvalid": "This confirmation link is not valid. It may have been used already.",
+    "verifyExpired": "This confirmation link has expired. Links work for 24 hours.",
+    "verifyResendHint": "Sign in to send a new confirmation email.",
+    "toAccount": "Go to my account",
+    "unsubscribeTitle": "Email notifications stopped",
+    "unsubscribeDone": "You will not get change emails from Sift any more. Your shortlist is unchanged, and changes still show on each card.",
+    "unsubscribeInvalid": "This unsubscribe link is not valid.",
+    "resubscribe": "Turn notifications back on",
+    "resubscribed": "Notifications are on again."
   }
 }

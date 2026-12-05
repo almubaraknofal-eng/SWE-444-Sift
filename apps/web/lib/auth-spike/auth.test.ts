@@ -33,6 +33,7 @@ function makeUser(role: "user" | "admin"): User {
     emailVerified: null,
     digestOptIn: false,
     unsubscribeToken: `private-${role}`,
+    emailBouncedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
