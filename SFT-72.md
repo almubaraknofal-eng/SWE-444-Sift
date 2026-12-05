@@ -1,6 +1,6 @@
 # SFT-72: extraction-to-change-review integration
 
-Based on main `28cd4fa`, reusing the review UI from `9dae75c`. SFT-66 identity
+Based on main `89e5e0f`, reusing the review UI from `9dae75c`. SFT-66 identity
 matching and SFT-71 canonical diffing are both on this base. No new migration is
 needed: the version-1 pending payload gains optional `changeReview` metadata.
 

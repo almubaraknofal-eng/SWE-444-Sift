@@ -99,6 +99,8 @@ test("English: queue routing, side-by-side diff, save/resume and independent dec
   await signIn(page);
   await page.getByRole("link", { name: "Change reviews", exact: true }).click();
   await page.locator(`a[href="/en/admin/changes/${f.id}"]`).click();
+  // The shared request route must preserve SFT-72 routing beside withdrawal review.
+  await page.goto(`/en/admin/requests/${f.id}`);
   await expect(page).toHaveURL(new RegExp(`/admin/changes/${f.id}$`));
   await expect(page.locator("[data-field]")).toHaveCount(2);
   const fee = page.locator('[data-field="fees.annualFee"]');

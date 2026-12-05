@@ -23,7 +23,7 @@ export interface ExtractAndRecordOptions {
 }
 
 export async function extractAndRecord(
-  page: CardPage & { duplicateUrls?: string[] },
+  page: CardPage & { duplicateUrls?: string[]; origin?: "first_crawl" | "recheck" },
   extractor: Extractor,
   options: ExtractAndRecordOptions,
 ): Promise<RecordExtractionResult> {
@@ -43,6 +43,7 @@ export async function extractAndRecord(
       validation: result.validation,
       pageText: pageText(page.html),
       duplicateUrls: page.duplicateUrls,
+      origin: page.origin,
     }),
     validationErrors: result.validation.ok ? null : result.validation.errors,
     now: extractedAt,

@@ -574,6 +574,35 @@
         "hint": "Check the card, write the other language, then approve. The source link is the page the pipeline read.",
         "failedHint": "Extraction failed on this page. The form holds what could be read; complete the rest from the page text.",
         "backToReview": "Back to the field review"
+      },
+      "kind": {
+        "withdrawal": "Possible withdrawal"
+      },
+      "origin": {
+        "first_crawl": "First crawl",
+        "recheck": "Found on a re-check"
+      },
+      "withdrawal": {
+        "title": "Possible withdrawal",
+        "hint": "The bank's page for this card was not found in three crawl runs in a row. Nothing has been archived: you decide.",
+        "card": "Card",
+        "status": "Current status",
+        "verifiedAt": "Last verified",
+        "lastSource": "Last known source page",
+        "runs": "The runs that missed it",
+        "colRun": "Run",
+        "colStarted": "Started",
+        "colPages": "Pages fetched",
+        "colFound": "Card pages found",
+        "approveHeading": "The card is gone",
+        "approveHint": "Archive the card: it leaves the public catalogue at once.",
+        "approve": "Approve withdrawal and archive",
+        "rejectHeading": "The card is still offered",
+        "rejectHint": "Keep the card published. Its absence count resets; its verification date is not changed, because nobody checked it.",
+        "reasonLabel": "Reason (kept with the request)",
+        "reject": "Reject withdrawal",
+        "approved": "Withdrawal approved. The card is archived and no longer public.",
+        "rejected": "Withdrawal rejected. The card stays published."
       }
     },
     "changeReview": {

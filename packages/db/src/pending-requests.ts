@@ -185,12 +185,19 @@ export async function listPendingRequests(
       bank: { select: { id: true, nameAr: true, nameEn: true } },
       source: { select: { url: true } },
       crawlRun: { select: { id: true, startedAt: true, trigger: true } },
+      card: { select: { translations: { select: { locale: true, name: true } } } },
     },
   });
-  return rows.map(({ payload, ...row }) => {
+  return rows.map(({ payload, card, ...row }) => {
     const data = readPendingPayload(payload);
     return {
       ...row,
+      /** For change and withdrawal requests: the card's current names. */
+      cardNames: {
+        ar: card?.translations.find((t) => t.locale === "ar")?.name ?? null,
+        en: card?.translations.find((t) => t.locale === "en")?.name ?? null,
+      },
+      origin: data?.origin ?? null,
       extractedAt: data ? new Date(data.extractedAt) : row.createdAt,
       language: data?.language ?? null,
       name: data?.draft?.name ?? data?.salvaged?.name ?? null,
