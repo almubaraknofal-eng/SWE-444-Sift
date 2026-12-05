@@ -17,6 +17,27 @@ const tag = randomUUID();
 const email = `sft72-${tag}@example.com`;
 const password = "Review river stone lantern!";
 const ids: string[] = [];
+const browserErrors = new WeakMap<
+  Page,
+  { consoleErrors: string[]; uncaughtExceptions: string[] }
+>();
+test.beforeEach(async ({ page }) => {
+  const errors = { consoleErrors: [] as string[], uncaughtExceptions: [] as string[] };
+  browserErrors.set(page, errors);
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.uncaughtExceptions.push(error.stack ?? error.message));
+});
+test.afterEach(async ({ page }, testInfo) => {
+  const errors = must(browserErrors.get(page));
+  await testInfo.attach("browser-errors", {
+    body: JSON.stringify(errors, null, 2),
+    contentType: "application/json",
+  });
+  expect(errors.consoleErrors, "browser console errors").toEqual([]);
+  expect(errors.uncaughtExceptions, "uncaught browser exceptions").toEqual([]);
+});
 test.beforeAll(async () => {
   await db.user.create({
     data: { email, passwordHash: await hashPassword(password), role: "admin" },
@@ -76,7 +97,8 @@ test("English: queue routing, side-by-side diff, save/resume and independent dec
 }) => {
   const f = await fixture();
   await signIn(page);
-  await page.goto(`/en/admin/requests/${f.id}`);
+  await page.getByRole("link", { name: "Change reviews", exact: true }).click();
+  await page.locator(`a[href="/en/admin/changes/${f.id}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/admin/changes/${f.id}$`));
   await expect(page.locator("[data-field]")).toHaveCount(2);
   const fee = page.locator('[data-field="fees.annualFee"]');
@@ -97,6 +119,7 @@ test("English: queue routing, side-by-side diff, save/resume and independent dec
   });
   expect(after.fee?.annualFee?.toNumber()).toBe(475);
   expect(after.minMonthlyIncome).toBe(null);
+  expect(must(after.verifiedAt).getTime()).toBeGreaterThan(must(f.card.verifiedAt).getTime());
   await page.goto(`/en/cards/${f.card.id}`);
   await expect(page.locator("time")).toHaveAttribute(
     "datetime",
