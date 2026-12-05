@@ -10,7 +10,8 @@ import {
   type ReviewKey,
 } from "@sift/schema";
 import { requireAdminPage } from "@/lib/admin/access";
-import { findPendingRequest } from "@/lib/admin/requests";
+import { findPendingRequest, findWithdrawalRequest } from "@/lib/admin/requests";
+import { WithdrawalReview } from "@/components/admin/WithdrawalReview";
 import { fieldLabel } from "@/lib/admin/field-label";
 import { formatDate } from "@/lib/format";
 import { getMessages, isLocale } from "@/lib/i18n";
@@ -56,11 +57,26 @@ export default async function ReviewRequestPage({
   if (!isLocale(locale)) notFound();
   await requireAdminPage(locale);
   const request = await findPendingRequest(requestId);
-  if (!request) notFound();
   const messages = getMessages(locale);
   const copy = messages.admin.requests;
   const r = copy.review;
   const query = await searchParams;
+  if (!request) {
+    // Not an extraction: a proposed withdrawal (S-36) has its own screen.
+    const withdrawal = await findWithdrawalRequest(requestId);
+    if (!withdrawal) notFound();
+    return (
+      <WithdrawalReview
+        locale={locale}
+        copy={copy}
+        cardStatus={messages.admin.cards.status}
+        request={withdrawal}
+        error={
+          query.error === "reason" ? r.errorReason : query.error === "closed" ? r.errorClosed : null
+        }
+      />
+    );
+  }
   const open = request.status === "pending" || request.status === "failed_validation";
   const { payload } = request;
   const draft = payload.draft;

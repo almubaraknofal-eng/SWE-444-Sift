@@ -10,6 +10,7 @@ export const ADMIN_SECTIONS = [
   { key: "dashboard", path: "" },
   { key: "cardsNav", path: "/cards" },
   { key: "requestsNav", path: "/requests" },
+  { key: "runsNav", path: "/runs" },
   { key: "banksNav", path: "/banks" },
   { key: "crawlRunsNav", path: "/crawl-runs" },
   { key: "identityNav", path: "/cards/identity" },

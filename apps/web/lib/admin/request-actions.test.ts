@@ -29,6 +29,9 @@ vi.mock("@/lib/admin/requests", async () => {
 vi.mock("@sift/db", () => ({
   prisma: {},
   findPendingRequest: vi.fn(),
+  findWithdrawalRequest: vi.fn(),
+  approveWithdrawal: vi.fn(),
+  rejectWithdrawal: vi.fn(),
   listPendingRequests: vi.fn(),
   markPendingRequestApproved: vi.fn(),
   rejectPendingRequest: vi.fn(),

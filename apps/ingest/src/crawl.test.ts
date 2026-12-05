@@ -55,7 +55,7 @@ test("one page reached three ways is one candidate, the others kept as duplicate
 function harness(overrides: Partial<BankCrawlerDeps> = {}) {
   const finished: Array<Parameters<BankCrawlerDeps["finishRun"]>[1]> = [];
   const crawls: CrawlOptions[] = [];
-  const recorded: Array<{ url: string; duplicateUrls: string[] }> = [];
+  const recorded: Array<{ url: string; duplicateUrls: string[]; origin?: string }> = [];
   const listing = `<a href="${HOST}/cards/gold">Gold credit card</a><a href="${HOST}/cards/gold/?utm_source=x">Gold</a>`;
   const deps: BankCrawlerDeps = {
     startRun: async () => ({ started: true, runId: "run_1" }),
@@ -106,6 +106,15 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}) {
       };
     },
     saveDiscovery: async () => undefined,
+    reconcile: async () => ({
+      suspect: false,
+      knownKeys: new Set<string>(),
+      origin: "first_crawl",
+      refreshed: [],
+      changed: [],
+      absent: [],
+      withdrawalRequests: [],
+    }),
     extractor: {
       id: "fake",
       extract: async () => {
@@ -113,7 +122,7 @@ function harness(overrides: Partial<BankCrawlerDeps> = {}) {
       },
     } as Extractor,
     record: async (page) => {
-      recorded.push({ url: page.url, duplicateUrls: page.duplicateUrls });
+      recorded.push({ url: page.url, duplicateUrls: page.duplicateUrls, origin: page.origin });
       return true;
     },
     ...overrides,
@@ -198,4 +207,50 @@ test("a crawl that breaks closes the run as failed with the reason, then rethrow
   );
   assert.equal(h.finished[0]?.status, "failed");
   assert.equal(h.finished[0]?.error, "DNS lookup failed");
+});
+
+test("pages of cards the bank already has are not re-queued as new; new ones say re-check", async () => {
+  const reconciled: Array<{ url: string; contentHash: string | null }> = [];
+  const h = harness({
+    reconcile: async (input) => {
+      reconciled.push(...input.found);
+      return {
+        suspect: false,
+        knownKeys: new Set([`${HOST}/cards/gold`]),
+        origin: "recheck",
+        refreshed: ["card_gold"],
+        changed: [],
+        absent: [],
+        withdrawalRequests: [],
+      };
+    },
+  });
+  await createBankCrawler(h.deps)(bank, {
+    signal: new AbortController().signal,
+    log: createMemoryLogger(),
+  });
+  assert.deepEqual(h.recorded, [
+    { url: `${HOST}/credit-cards/platinum`, duplicateUrls: [], origin: "recheck" },
+  ]);
+  // Every find is handed over with the hash of what was fetched, for the unchanged check.
+  assert.equal(reconciled.length, 2);
+  assert.ok(
+    reconciled.every((f) => typeof f.contentHash === "string" && f.contentHash.length === 64),
+  );
+});
+
+test("a suspect run is closed as aborted_guard and alerts, with nothing else lost", async () => {
+  const log = createMemoryLogger();
+  const h = harness({
+    reconcile: async () => ({
+      suspect: true,
+      reason: "found 2 card page(s), last successful run found 10",
+      knownKeys: new Set<string>(),
+      origin: "recheck",
+    }),
+  });
+  await createBankCrawler(h.deps)(bank, { signal: new AbortController().signal, log });
+  assert.equal(h.finished[0]?.status, "aborted_guard");
+  assert.match(h.finished[0]?.error ?? "", /Suspect run: found 2/);
+  assert.ok(log.lines.some((l) => l.event === "run.suspect" && l.level === "error"));
 });

@@ -1,6 +1,7 @@
 import "server-only";
 import {
   findPendingRequest,
+  findWithdrawalRequest,
   listPendingRequests,
   markPendingRequestApproved,
   prisma,
@@ -19,7 +20,7 @@ import {
 } from "@sift/schema";
 import { saveCard, type SaveCardResult } from "./cards";
 
-export { findPendingRequest, rejectPendingRequest, saveReviewProgress };
+export { findPendingRequest, findWithdrawalRequest, rejectPendingRequest, saveReviewProgress };
 
 /** The queue, newest or oldest first, optionally for one bank (S-46). */
 export function loadQueue(bankId: string | undefined, order: QueueOrder) {

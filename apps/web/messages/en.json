@@ -251,6 +251,7 @@
     "dashboard": "Dashboard",
     "cardsNav": "Cards",
     "requestsNav": "Requests",
+    "runsNav": "Crawl runs",
     "banksNav": "Banks",
     "crawlRunsNav": "Crawl runs",
     "crawlRuns": {
@@ -574,7 +575,73 @@
         "hint": "Check the card, write the other language, then approve. The source link is the page the pipeline read.",
         "failedHint": "Extraction failed on this page. The form holds what could be read; complete the rest from the page text.",
         "backToReview": "Back to the field review"
+      },
+      "kind": {
+        "withdrawal": "Possible withdrawal"
+      },
+      "origin": {
+        "first_crawl": "First crawl",
+        "recheck": "Found on a re-check"
+      },
+      "withdrawal": {
+        "title": "Possible withdrawal",
+        "hint": "The bank's page for this card was not found in three crawl runs in a row. Nothing has been archived: you decide.",
+        "card": "Card",
+        "status": "Current status",
+        "verifiedAt": "Last verified",
+        "lastSource": "Last known source page",
+        "runs": "The runs that missed it",
+        "colRun": "Run",
+        "colStarted": "Started",
+        "colPages": "Pages fetched",
+        "colFound": "Card pages found",
+        "approveHeading": "The card is gone",
+        "approveHint": "Archive the card: it leaves the public catalogue at once.",
+        "approve": "Approve withdrawal and archive",
+        "rejectHeading": "The card is still offered",
+        "rejectHint": "Keep the card published. Its absence count resets; its verification date is not changed, because nobody checked it.",
+        "reasonLabel": "Reason (kept with the request)",
+        "reject": "Reject withdrawal",
+        "approved": "Withdrawal approved. The card is archived and no longer public.",
+        "rejected": "Withdrawal rejected. The card stays published."
       }
+    },
+    "runs": {
+      "heading": "Crawl runs",
+      "description": "Every crawl the worker ran, newest first. Numbers in brackets compare a run with the bank's previous successful run, so a shrinking catalogue can be told apart from a broken crawl.",
+      "bank": "Bank",
+      "allBanks": "All banks",
+      "apply": "Apply",
+      "empty": "No crawl has run yet.",
+      "colBank": "Bank",
+      "colStarted": "Started",
+      "colStatus": "Status",
+      "colPages": "Pages fetched",
+      "colFound": "Card pages found",
+      "colRequests": "Requests created",
+      "colErrors": "Errors",
+      "trigger": {
+        "scheduled": "Scheduled",
+        "manual": "Manual"
+      },
+      "status": {
+        "running": "Running",
+        "succeeded": "Succeeded",
+        "failed": "Failed",
+        "aborted_guard": "Suspect: stopped by the guard"
+      },
+      "deltaHint": "(+n / −n): difference from the bank's previous successful run.",
+      "back": "Back to crawl runs",
+      "finished": "finished",
+      "measure": "Measure",
+      "thisRun": "This run",
+      "previous": "Previous successful run",
+      "noPrevious": "No earlier successful run",
+      "rejected": "URLs rejected by discovery",
+      "pending": "URLs left undecided",
+      "errorsHeading": "Errors",
+      "noErrors": "No errors.",
+      "moreErrors": "{count} more errors were counted but not stored."
     }
   },
   "compare": {

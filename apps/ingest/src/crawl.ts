@@ -5,12 +5,16 @@
  *   → crawl the bank's entry URLs politely (SFT-49), rendering shells in Chromium (SFT-51)
  *   → discover card pages (SFT-50) and store the discovery trail
  *   → fetch candidates the crawl did not reach (sitemap finds), one per canonical URL (S-43)
- *   → extract each into a pending request (S-44/S-45/S-46), when an extractor is configured
+ *   → reconcile with the bank's cards: guard against a collapsed run, refresh unchanged cards,
+ *     count absences and raise withdrawal requests (S-51, S-20; reconcile.ts in @sift/db)
+ *   → extract each NEW page into a pending request (S-44/S-45/S-46/S-37), when configured
  *   → close the run with its counts and every error with its URL (S-29)
  *
  * Nothing here publishes anything: every card waits for an administrator.
  */
 import type { CrawlRunStatus, Locale } from "@sift/db";
+import { createHash } from "node:crypto";
+import { cardPageKey } from "@sift/schema";
 import {
   discoverCardPages,
   type CardPageClassifier,
@@ -58,16 +62,8 @@ export type CrawlForBank = (bank: BankToCrawl, context: CrawlContext) => Promise
 
 // ─── De-duplication within a run (S-43) ─────────────────────────────────────
 
-/**
- * The key one card page is known by within a run: the crawler's canonical URL (no fragment, no
- * tracking parameters) without a trailing slash. /cards/gold, /cards/gold/ and
- * /cards/gold?utm_source=x#fees are one page.
- */
-export function pageKey(url: string): string {
-  const parsed = new URL(url);
-  if (parsed.pathname.length > 1) parsed.pathname = parsed.pathname.replace(/\/+$/, "");
-  return parsed.toString();
-}
+/** One card page's key within a run and against the catalogue (shared with @sift/db). */
+export const pageKey = cardPageKey;
 
 export interface CandidatePage {
   /** The URL the request is recorded under (the first one found). */
@@ -104,6 +100,13 @@ export function collapseCandidates(
 /** Candidate pages fetched and extracted per run at most: bounds load on the bank and AI cost. */
 export const MAX_EXTRACTIONS_PER_RUN = 60;
 
+export type PageOrigin = "first_crawl" | "recheck";
+
+/** The same hash @sift/db stores as source.content_hash for a recorded page. */
+function sha256(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
 export interface BankCrawlerDeps {
   startRun: (
     bankId: string,
@@ -112,7 +115,7 @@ export interface BankCrawlerDeps {
   finishRun: (
     runId: string,
     result: {
-      status: "succeeded" | "failed";
+      status: "succeeded" | "failed" | "aborted_guard";
       pagesFetched: number;
       candidatesFound: number;
       cardsFound: number;
@@ -125,9 +128,26 @@ export interface BankCrawlerDeps {
   saveDiscovery: (runId: string, decisions: DiscoveryRecord[]) => Promise<unknown>;
   /** Null while extraction is not configured: candidates are discovered and recorded only. */
   extractor: Extractor | null;
+  /** Match the run's finds to the bank's cards (SFT-73/79/80; reconcileBankRun in @sift/db). */
+  reconcile: (input: {
+    bankId: string;
+    runId: string;
+    found: Array<{ url: string; contentHash: string | null }>;
+  }) => Promise<
+    | { suspect: true; reason: string; knownKeys: Set<string>; origin: PageOrigin }
+    | {
+        suspect: false;
+        knownKeys: Set<string>;
+        origin: PageOrigin;
+        refreshed: string[];
+        changed: string[];
+        absent: string[];
+        withdrawalRequests: string[];
+      }
+  >;
   /** Store one extraction as a pending request; true when a new request was created. */
   record: (
-    page: { url: string; html: string; duplicateUrls: string[] },
+    page: { url: string; html: string; duplicateUrls: string[]; origin: PageOrigin },
     extractor: Extractor,
     context: { bankId: string; runId: string; signal: AbortSignal },
   ) => Promise<boolean>;
@@ -151,6 +171,7 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
     let pagesFetched = 0;
     let candidatesFound = 0;
     let requestsCreated = 0;
+    let suspect: string | null = null;
     const renderer = deps.renderer?.();
     const onEvent: CrawlOptions["onEvent"] = (event) => {
       if (event.type === "error" || event.type === "render_timeout")
@@ -178,35 +199,68 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
         collapsed: discovery.candidates.length - candidatesFound,
       });
 
+      // Candidates found only in a sitemap were not fetched by the link crawl: fetch them now,
+      // one level deep, through the same politeness rules, so each can be matched and hashed.
+      const inScope = candidates.slice(0, maxExtractions);
+      if (candidates.length > maxExtractions)
+        errors.push({
+          url: bank.homepageUrl,
+          detail: `candidate cap: ${candidates.length - maxExtractions} candidate(s) left for the next run`,
+        });
+      const missing = inScope.filter((c) => c.html === null).map((c) => c.url);
+      if (missing.length > 0) {
+        const extra = await deps.crawl({
+          entryUrls: missing,
+          maxDepth: 0,
+          maxPages: missing.length,
+          signal,
+          renderer,
+          onEvent,
+        });
+        pagesFetched += extra.pages.length;
+        const fetched = new Map(extra.pages.map((p) => [pageKey(p.url), p.html]));
+        for (const c of inScope) c.html ??= fetched.get(pageKey(c.url)) ?? null;
+      }
+
+      // What this run means for the bank's published cards (S-51, S-20), and which pages are new.
+      const reconciled = await deps.reconcile({
+        bankId: bank.id,
+        runId,
+        found: candidates.map((c) => ({
+          url: c.url,
+          contentHash: c.html === null ? null : sha256(c.html),
+        })),
+      });
+      if (reconciled.suspect) {
+        suspect = reconciled.reason;
+        runLog.error("Suspect run: card count collapsed; nothing refreshed or counted as absent", {
+          event: "run.suspect",
+          reason: reconciled.reason,
+        });
+      } else {
+        runLog.info("Published cards reconciled", {
+          event: "cards.reconciled",
+          refreshed: reconciled.refreshed.length,
+          changed: reconciled.changed.length,
+          absent: reconciled.absent.length,
+          withdrawalRequests: reconciled.withdrawalRequests.length,
+        });
+      }
+
       if (deps.extractor) {
-        const toExtract = candidates.slice(0, maxExtractions);
-        if (candidates.length > maxExtractions)
-          errors.push({
-            url: bank.homepageUrl,
-            detail: `extraction cap: ${candidates.length - maxExtractions} candidate(s) left for the next run`,
-          });
-        // Candidates found only in a sitemap were not fetched by the link crawl: fetch them now,
-        // one level deep, through the same politeness rules.
-        const missing = toExtract.filter((c) => c.html === null).map((c) => c.url);
-        if (missing.length > 0) {
-          const extra = await deps.crawl({
-            entryUrls: missing,
-            maxDepth: 0,
-            maxPages: missing.length,
-            signal,
-            renderer,
-            onEvent,
-          });
-          pagesFetched += extra.pages.length;
-          const fetched = new Map(extra.pages.map((p) => [pageKey(p.url), p.html]));
-          for (const c of toExtract) c.html ??= fetched.get(pageKey(c.url)) ?? null;
-        }
-        for (const candidate of toExtract) {
+        // Only pages that match none of the bank's cards are new cards (S-37).
+        const newPages = inScope.filter((c) => !reconciled.knownKeys.has(pageKey(c.url)));
+        for (const candidate of newPages) {
           signal.throwIfAborted();
           if (candidate.html === null) continue; // its fetch error is already recorded
           try {
             const created = await deps.record(
-              { url: candidate.url, html: candidate.html, duplicateUrls: candidate.duplicateUrls },
+              {
+                url: candidate.url,
+                html: candidate.html,
+                duplicateUrls: candidate.duplicateUrls,
+                origin: reconciled.origin,
+              },
               deps.extractor,
               { bankId: bank.id, runId, signal },
             );
@@ -219,12 +273,13 @@ export function createBankCrawler(deps: BankCrawlerDeps): CrawlForBank {
       }
 
       await deps.finishRun(runId, {
-        status: "succeeded",
+        status: suspect ? "aborted_guard" : "succeeded",
         pagesFetched,
         candidatesFound,
         cardsFound: candidatesFound,
         requestsCreated,
         errors,
+        error: suspect ? `Suspect run: ${suspect}` : null,
       });
       return {
         status: "completed",

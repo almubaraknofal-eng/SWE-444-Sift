@@ -11,7 +11,13 @@
  * It never runs migrations: the web deploy (.github/workflows/deploy.yml) owns `prisma migrate`.
  */
 import { Cron } from "croner";
-import { finishCrawlRun, prisma, saveDiscoveryCandidates, startCrawlRun } from "@sift/db";
+import {
+  finishCrawlRun,
+  prisma,
+  reconcileBankRun,
+  saveDiscoveryCandidates,
+  startCrawlRun,
+} from "@sift/db";
 import { checkBrowser } from "./browser.js";
 import { readConfig, type WorkerConfig } from "./config.js";
 import { createBankCrawler } from "./crawl.js";
@@ -73,6 +79,7 @@ async function main(): Promise<void> {
     finishRun: (runId, result) => finishCrawlRun(runId, result),
     crawl: crawlBank,
     saveDiscovery: (runId, decisions) => saveDiscoveryCandidates(runId, decisions),
+    reconcile: (input) => reconcileBankRun(input),
     extractor,
     record: async (page, using, { bankId, runId, signal }) =>
       (await extractAndRecord(page, using, { bankId, crawlRunId: runId, signal })).recorded,
