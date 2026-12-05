@@ -15,6 +15,20 @@ Prisma models are PascalCase (`CardTranslation`); Postgres tables and columns ar
 
 Migration `20261128175807_bank_registration` adds `bank.crawl_cadence_days` (default 7, CHECK 1–90) and the nullable `bank_entry_url.locale`. Both are additive, so existing rows keep working. Registration refuses a site whose domain (ignoring a leading `www.`) another bank already uses. That check is a warning in the admin form, not a database rule, because SFT-21 deliberately grants no implicit `www` trust. Lanes A and E: the scheduler (SFT-70) can read the cadence from `crawl_cadence_days`.
 
+## Card-page discovery trail (SFT-50)
+
+Migration `20261129200726_discovery_candidates` adds `discovery_candidate` and the enums `discovery_stage` and `discovery_decision`. It is additive: a new table with a foreign key to `crawl_run`, and nothing existing changes. Each row is one URL that card-page discovery considered in a crawl run. It records the stage that found it (`sitemap`, `heuristic`, or `ai` when the classifier decided), the decision (`candidate`, `rejected`, `pending`) and why. This is the record an administrator reads to see where each candidate came from. Rows are unique per `(crawl_run_id, url)` and are deleted with their run. `confidence` is CHECKed to 0–1. Nothing here is published: a candidate only says "extract this page next".
+
+Write a run's trail with `saveDiscoveryCandidates(crawlRunId, result.decisions)`. Saving again replaces it, atomically. Read it with `findDiscoveryCandidates(crawlRunId)` (`@sift/db`) or from a terminal:
+
+```bash
+pnpm --filter @sift/db db:discovery                 # latest 10 runs and how many URLs each considered
+pnpm --filter @sift/db db:discovery <crawlRunId>    # every URL: stage, decision, reason, confidence
+pnpm --filter @sift/db db:discovery <crawlRunId> --json
+```
+
+`pnpm --filter @sift/db test` exercises both functions and the CHECK against a migrated database. Without `DATABASE_URL` it skips, and CI runs it. Every write rolls back.
+
 ## Official source contract (SFT-21)
 
 This shared contract affects catalogue, bank registration, publishing and ingestion.
@@ -90,6 +104,7 @@ A card is identified by **`(bank_id, canonical_url)`** — unique constraint on 
 | `verification_token`      | Auth.js email-verification tokens (S-53).                                                                                                                                                                                                                                                                                                              |
 | `shortlist`               | A user's saved cards. Unique `(user_id, card_id)`.                                                                                                                                                                                                                                                                                                     |
 | `crawl_run`               | One crawl of one bank: `trigger`, `status`, timings, `pages_fetched`, `cards_found`, `error` (S-29). `aborted_guard` = the run-level collapse guard stopped it (S-51).                                                                                                                                                                                 |
+| `discovery_candidate`     | One URL card-page discovery considered in a crawl run (SFT-50): `url`, `stage` (which stage found it), `decision`, `reason`, and for the ai stage `confidence` (0–1) and `classifier`; `found_on` (sitemap file or linking page), `link_text`. Unique `(crawl_run_id, url)`.                                                                           |
 | `pending_request`         | Everything the pipeline proposes, held out of the catalogue until an admin decides (S-30, S-32, S-37, S-46): `kind`, `status`, `bank_id`, optional `card_id` / `crawl_run_id`, `source_id`, the extracted draft in `payload` (JSON, shape owned by `@sift/schema`), `validation_errors`, and the review (`reviewed_by`, `reviewed_at`, `review_note`). |
 | `card_change`             | Field-level diff written on approval (S-50): `field_name` (same dotted path as `card_field_source`), `locale` for prose fields, `old_value`, `new_value` (JSON), `approved_at`. The daily digest (S-54) sends rows where `notified_at IS NULL`, then stamps them — notifications fire on approval, not on detection.                                   |
 
@@ -134,6 +149,8 @@ Money is `Decimal`, never `Float`. In TypeScript the client returns `Prisma.Deci
 | `pending_request_status` | `pending`, `approved`, `rejected`, `failed_validation`                                                                                                                                            |
 | `crawl_run_status`       | `running`, `succeeded`, `failed`, `aborted_guard`                                                                                                                                                 |
 | `crawl_trigger`          | `manual`, `scheduled`                                                                                                                                                                             |
+| `discovery_stage`        | `sitemap`, `heuristic`, `ai`                                                                                                                                                                      |
+| `discovery_decision`     | `candidate`, `rejected`, `pending`                                                                                                                                                                |
 
 The plan names reward type and spending category as enums but does not list their values; the values above are a first cut. Adding a value is a one-line migration (`ALTER TYPE ... ADD VALUE`); removing one is not, so add carefully.
 

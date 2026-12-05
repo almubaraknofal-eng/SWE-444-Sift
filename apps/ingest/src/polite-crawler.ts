@@ -1,4 +1,6 @@
+import { gunzipSync } from "node:zlib";
 import { parseRobots, robotsAllows, type RobotsPolicy } from "./robots.js";
+import { sitemapIndexLocations, sitemapKind } from "./sitemap.js";
 
 export const CRAWLER_USER_AGENT =
   "SiftResearchBot/0.1 (+https://github.com/sweabdullah/SWE-444-Sift)";
@@ -11,7 +13,11 @@ export const MAX_RETRIES = 2;
 export const RETRY_BASE_DELAY_MS = 2000;
 export const DEFAULT_TIMEOUT_MS = 10000;
 const MAX_RESPONSE_BYTES = 1000000;
+/** A gzipped sitemap may expand to this much text. */
+const MAX_DECOMPRESSED_BYTES = 10000000;
 const MAX_REDIRECTS = 5;
+/** Sitemap files fetched per run, counting the files a sitemap index points to. */
+export const MAX_SITEMAP_FILES = 10;
 
 export type CrawlEvent = {
   type: "robots" | "fetched" | "excluded" | "error" | "cap" | "retry" | "redirect";
@@ -33,7 +39,13 @@ export interface CrawlResult {
   pageCapHit: boolean;
   depthCapHit: boolean;
 }
-export type HttpReply = { status: number; headers: Pick<Headers, "get">; text(): Promise<string> };
+export type HttpReply = {
+  status: number;
+  headers: Pick<Headers, "get">;
+  text(): Promise<string>;
+  /** Preferred when present (the real fetch has it): lets a gzip file be decompressed. */
+  arrayBuffer?(): Promise<ArrayBuffer>;
+};
 export type Fetcher = (
   url: string,
   init: { headers: Record<string, string>; redirect: "manual"; signal: AbortSignal },
@@ -107,6 +119,28 @@ class PermanentError extends Error {}
 const isTransient = (status: number) => status === 408 || status === 429 || status >= 500;
 
 type Attempt = { status: number; location: string | null; body: string };
+
+/**
+ * The body as text. A gzip body (a `sitemap.xml.gz` file, served as bytes rather than with
+ * Content-Encoding) is decompressed, up to MAX_DECOMPRESSED_BYTES.
+ */
+async function readBody(response: HttpReply): Promise<string> {
+  if (!response.arrayBuffer) {
+    const text = await response.text();
+    if (Buffer.byteLength(text) > MAX_RESPONSE_BYTES) {
+      throw new PermanentError("Response size cap exceeded");
+    }
+    return text;
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > MAX_RESPONSE_BYTES) throw new PermanentError("Response size cap exceeded");
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes.toString("utf8");
+  try {
+    return gunzipSync(bytes, { maxOutputLength: MAX_DECOMPRESSED_BYTES }).toString("utf8");
+  } catch (error) {
+    throw new PermanentError("Unreadable gzip body: " + String(error));
+  }
+}
 
 /** The loser of a timeout race may reject later; that must not become an unhandled rejection. */
 function quiet<T>(promise: Promise<T>): Promise<T> {
@@ -269,10 +303,7 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
       if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) {
         throw new PermanentError("Response size cap exceeded");
       }
-      const body = await Promise.race([quiet(response.text()), expired]);
-      if (Buffer.byteLength(body) > MAX_RESPONSE_BYTES) {
-        throw new PermanentError("Response size cap exceeded");
-      }
+      const body = await Promise.race([quiet(readBody(response)), expired]);
       return { status, location, body };
     } finally {
       clearTimeout(timer);
@@ -361,14 +392,32 @@ export async function crawlBank(options: CrawlOptions): Promise<CrawlResult> {
     robotsReply.status === 200 ? parseRobots(robotsReply.body) : { rules: [], sitemaps: [] };
   result.robots = policy;
   log("robots", robotsUrl, robotsReply.status === 200 ? "Policy loaded" : "No policy published");
-  const sitemapUrls = [...new Set([...policy.sitemaps, "https://" + hostname + "/sitemap.xml"])]
-    .filter(inScope)
-    .slice(0, 5);
-  for (const sitemapUrl of sitemapUrls) {
-    const response = await request(sitemapUrl, policy);
-    if (response?.status === 200 && /<urlset\b|<sitemapindex\b/i.test(response.body)) {
-      sitemaps.push({ url: response.url, xml: response.body });
+  // Sitemaps: those robots.txt lists, then /sitemap.xml. A sitemap index is expanded into its
+  // child sitemaps (same host and robots rules), up to MAX_SITEMAP_FILES files in all.
+  const sitemapQueue = [...policy.sitemaps, "https://" + hostname + "/sitemap.xml"];
+  const sitemapSeen = new Set<string>();
+  for (let index = 0; index < sitemapQueue.length; index++) {
+    const listed = sitemapQueue[index] ?? "";
+    const sitemapUrl = canonicalUrl(listed);
+    if (!sitemapUrl || !inScope(sitemapUrl)) {
+      log("excluded", listed, "Sitemap outside the approved HTTPS host");
+      continue;
     }
+    if (sitemapSeen.has(sitemapUrl)) continue;
+    if (sitemapSeen.size >= MAX_SITEMAP_FILES) {
+      log("cap", sitemapUrl, "Maximum " + MAX_SITEMAP_FILES + " sitemap files reached");
+      break;
+    }
+    sitemapSeen.add(sitemapUrl);
+    const response = await request(sitemapUrl, policy);
+    if (!response || response.status !== 200) continue;
+    const kind = sitemapKind(response.body);
+    if (!kind) {
+      log("error", response.url, "Unusable sitemap: no <urlset> or <sitemapindex> root");
+      continue;
+    }
+    sitemaps.push({ url: response.url, xml: response.body });
+    if (kind === "sitemapindex") sitemapQueue.push(...sitemapIndexLocations(response.body));
   }
 
   const queue = seeds

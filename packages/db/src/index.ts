@@ -13,5 +13,11 @@ export {
   type PublishedCardDetailRow,
   type PublishedCardRow,
 } from "./catalogue.js";
+export {
+  findDiscoveryCandidates,
+  saveDiscoveryCandidates,
+  type DiscoveryCandidateInput,
+  type DiscoveryCandidateRow,
+} from "./discovery.js";
 
 export * from "@prisma/client";
