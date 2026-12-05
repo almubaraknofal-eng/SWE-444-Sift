@@ -476,15 +476,23 @@ model Shortlist {
 
 /// One crawl of one bank: pages, candidates, errors (S-29) and the collapse guard (S-51).
 model CrawlRun {
-  id           String         @id @default(cuid())
-  bankId       String         @map("bank_id")
-  trigger      CrawlTrigger
-  status       CrawlRunStatus @default(running)
-  startedAt    DateTime       @default(now()) @map("started_at")
-  finishedAt   DateTime?      @map("finished_at")
-  pagesFetched Int            @default(0) @map("pages_fetched")
-  cardsFound   Int            @default(0) @map("cards_found")
-  error        String?
+  id              String         @id @default(cuid())
+  bankId          String         @map("bank_id")
+  trigger         CrawlTrigger
+  status          CrawlRunStatus @default(running)
+  startedAt       DateTime       @default(now()) @map("started_at")
+  finishedAt      DateTime?      @map("finished_at")
+  pagesFetched    Int            @default(0) @map("pages_fetched")
+  cardsFound      Int            @default(0) @map("cards_found")
+  /// Card-page candidates discovery accepted (SFT-70).
+  candidatesFound Int            @default(0) @map("candidates_found")
+  /// Pending requests this run created (SFT-70).
+  requestsCreated Int            @default(0) @map("requests_created")
+  errorCount      Int            @default(0) @map("error_count")
+  /// [{ url, detail }], at most 200; errorCount has the full count. Partial unique index
+  /// crawl_run_one_running_per_bank allows one running run per bank (migration SQL).
+  errors          Json           @default("[]")
+  error           String?
 
   bank                Bank                 @relation(fields: [bankId], references: [id], onDelete: Restrict)
   pendingRequests     PendingRequest[]
