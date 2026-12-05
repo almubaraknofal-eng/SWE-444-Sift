@@ -6,15 +6,25 @@
  */
 export { prisma } from "./client.js";
 export {
+  catalogueCardIdsQuery,
+  catalogueConditions,
+  containsPattern,
+  countCatalogueCards,
   countPublishedCards,
+  countUnknownValueCards,
+  findCatalogueCardIds,
+  findCatalogueCards,
   findPublishedCardById,
-  findPublishedCardNames,
   findPublishedCardsByIds,
   findPublishedCardsForList,
   findPublishedCardSummaries,
+  type CatalogueDb,
+  type CatalogueFilterInput,
+  type CatalogueSortOrder,
   type PublishedCardDetailRow,
   type PublishedCardRow,
   type PublishedCardSummaryRow,
+  type UnknownValueFilter,
 } from "./catalogue.js";
 export {
   findDiscoveryCandidates,

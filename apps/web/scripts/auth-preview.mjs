@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { hash } from "bcryptjs";
 import { prisma } from "@sift/db";
@@ -31,7 +32,8 @@ const env = {
   SIFT_AUTH_E2E_URL: "http://127.0.0.1:3144",
 };
 process.env.DATABASE_URL = databaseURL;
-const db = await PGlite.create();
+// The SFT-47 migration creates the pg_trgm extension, which PGlite ships but does not load.
+const db = await PGlite.create({ extensions: { pg_trgm } });
 const socket = new PGLiteSocketServer({ db, host: "127.0.0.1", port: 55442, maxConnections: 20 });
 let app;
 let stopping = false;

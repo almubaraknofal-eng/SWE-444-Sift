@@ -1,12 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { buildCardWhere, parseFilters } from "./filters";
-import { buildSearchWhere } from "./search";
+import { parseFilters, toCatalogueFilters } from "./filters";
 
 const db = vi.hoisted(() => ({
-  findPublishedCardNames: vi.fn(),
-  findPublishedCardsForList: vi.fn(),
-  countPublishedCards: vi.fn(),
+  countCatalogueCards: vi.fn(),
+  countUnknownValueCards: vi.fn(),
+  findCatalogueCards: vi.fn(),
 }));
 vi.mock("@/lib/selection-state", () => ({
   loadSelectionState: async () => ({ compared: [], signedIn: false, savedIds: new Set() }),
@@ -40,12 +39,20 @@ const rows = Array.from({ length: 8 }, (_, i) => ({
   ],
 }));
 
+/** The database's answer: the total, and one LIMIT/OFFSET page of `matches` in their order. */
+function serve(matches: typeof rows) {
+  db.countCatalogueCards.mockResolvedValue(matches.length);
+  db.findCatalogueCards.mockImplementation(
+    async (_l: unknown, _f: unknown, _s: unknown, w: { offset: number; limit: number }) =>
+      matches.slice(w.offset, w.offset + w.limit),
+  );
+}
+
 describe("catalogue search page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    db.findPublishedCardNames.mockResolvedValue(rows);
-    db.findPublishedCardsForList.mockResolvedValue(rows);
-    db.countPublishedCards.mockResolvedValue(0);
+    serve(rows);
+    db.countUnknownValueCards.mockResolvedValue(0);
   });
 
   it.each([
@@ -56,7 +63,7 @@ describe("catalogue search page", () => {
     ["ar", "fee"],
     ["ar", "rate"],
   ] as const)(
-    "searches before sorting and pagination in %s with %s sort and keeps search in page links",
+    "hands search, filters, %s sort and the page to the database and keeps search in page links (%s)",
     async (locale, sort) => {
       const query = {
         q: "الرياض",
@@ -73,49 +80,87 @@ describe("catalogue search page", () => {
           searchParams: Promise.resolve(query),
         }),
       );
-      const filters = parseFilters(query);
-      const search = buildSearchWhere(rows, filters.search);
-      expect(db.findPublishedCardsForList).toHaveBeenCalledWith(
+      const filters = toCatalogueFilters(parseFilters(query));
+      expect(filters.search).toBe("الرياض");
+      // Search, sort and the second six-card page are all the database's job.
+      expect(db.findCatalogueCards).toHaveBeenCalledTimes(1);
+      expect(db.findCatalogueCards).toHaveBeenCalledWith(
         locale,
-        buildCardWhere(filters, search),
+        filters,
+        sort,
+        { offset: 6, limit: 6 },
+        undefined,
       );
-      expect(db.countPublishedCards).toHaveBeenCalledTimes(3);
-      for (const [where] of db.countPublishedCards.mock.calls) {
-        expect(where.AND).toContainEqual(search);
+      expect(db.countCatalogueCards).toHaveBeenCalledWith(locale, filters, undefined);
+      // The unknown-value notes count only cards that match the same search.
+      expect(db.countUnknownValueCards).toHaveBeenCalledTimes(3);
+      for (const [counted] of db.countUnknownValueCards.mock.calls) {
+        expect(counted).toEqual(filters);
       }
-      // Sorting must happen across all eight matches before taking the second six-card page.
-      const [first, second, absent] =
-        sort === "default" ? ["Gold 6", "Gold 7", "Gold 0"] : ["Gold 1", "Gold 0", "Gold 7"];
-      expect(html).toContain(first);
-      expect(html).toContain(second);
-      expect(html).not.toContain(absent);
-      expect(html.indexOf(first)).toBeLessThan(html.indexOf(second));
-      expect(html).toContain(`href="https://bank.example/cards/${first.split(" ")[1]}"`);
-      expect(html).toContain(`href="https://bank.example/cards/${second.split(" ")[1]}"`);
-      expect(html).not.toContain(`href="https://bank.example/cards/${absent.split(" ")[1]}"`);
+      // The page shows the database's page 2, in the database's order.
+      expect(html).toContain("Gold 6");
+      expect(html).toContain("Gold 7");
+      expect(html).not.toContain("Gold 0");
+      expect(html.indexOf("Gold 6")).toBeLessThan(html.indexOf("Gold 7"));
+      expect(html).toContain(`href="https://bank.example/cards/6"`);
       expect(html.match(/datetime="2026-10-21T09:00:00.000Z"/gi)).toHaveLength(2);
       expect(html).toContain("q=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6");
     },
   );
 
-  it.each(["", "  ", "\u064E\u0651"])("skips the name lookup for a blank query: %s", async (q) => {
-    await HomePage({
-      params: Promise.resolve({ locale: "en" }),
-      searchParams: Promise.resolve({ q }),
-    });
-    expect(db.findPublishedCardNames).not.toHaveBeenCalled();
-    expect(db.findPublishedCardsForList).toHaveBeenCalledWith("en", {});
+  it.each(["", "  ", String.fromCodePoint(0x064e, 0x0651)])(
+    "sends a blank query as no search: %s",
+    async (q) => {
+      await HomePage({
+        params: Promise.resolve({ locale: "en" }),
+        searchParams: Promise.resolve({ q }),
+      });
+      expect(db.findCatalogueCards).toHaveBeenCalledWith(
+        "en",
+        expect.objectContaining({ search: "" }),
+        "default",
+        { offset: 0, limit: 6 },
+        undefined,
+      );
+      expect(db.countUnknownValueCards).not.toHaveBeenCalled();
+    },
+  );
+
+  it("re-reads the last page when a bookmarked page is past the end", async () => {
+    const html = renderToStaticMarkup(
+      await HomePage({
+        params: Promise.resolve({ locale: "en" }),
+        searchParams: Promise.resolve({ page: "9" }),
+      }),
+    );
+    expect(db.findCatalogueCards).toHaveBeenNthCalledWith(
+      1,
+      "en",
+      expect.anything(),
+      "default",
+      { offset: 48, limit: 6 },
+      undefined,
+    );
+    expect(db.findCatalogueCards).toHaveBeenNthCalledWith(
+      2,
+      "en",
+      expect.anything(),
+      "default",
+      expect.objectContaining({ offset: 6, limit: 6 }),
+      undefined,
+    );
+    expect(html).toContain("Gold 7");
   });
 
-  it("keeps an empty match set restrictive and shows the existing no-match state", async () => {
-    db.findPublishedCardsForList.mockResolvedValue([]);
+  it("shows the existing no-match state when the database finds nothing", async () => {
+    serve([]);
     const html = renderToStaticMarkup(
       await HomePage({
         params: Promise.resolve({ locale: "en" }),
         searchParams: Promise.resolve({ q: "missing" }),
       }),
     );
-    expect(db.findPublishedCardsForList).toHaveBeenCalledWith("en", { AND: [{ id: { in: [] } }] });
+    expect(db.findCatalogueCards).toHaveBeenCalledTimes(1);
     expect(html).toContain("No cards match these filters.");
   });
 });

@@ -16,8 +16,9 @@ vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () =>
 vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
 vi.mock("@/lib/fonts", () => ({ fontVariables: "" }));
 vi.mock("@sift/db", () => ({
-  findPublishedCardsForList: vi.fn().mockResolvedValue([]),
-  countPublishedCards: vi.fn().mockResolvedValue(0),
+  findCatalogueCards: vi.fn().mockResolvedValue([]),
+  countCatalogueCards: vi.fn().mockResolvedValue(0),
+  countUnknownValueCards: vi.fn().mockResolvedValue(0),
 }));
 vi.mock("@/components/LocaleSwitch", () => ({ LocaleSwitch: () => null }));
 

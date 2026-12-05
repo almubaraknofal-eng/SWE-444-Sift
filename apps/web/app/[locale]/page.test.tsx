@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  countPublishedCards,
-  findPublishedCardsForList,
+  countCatalogueCards,
+  countUnknownValueCards,
+  findCatalogueCards,
   type Prisma,
   type PublishedCardRow,
 } from "@sift/db";
@@ -12,9 +13,17 @@ import { CATALOGUE_PAGE_SIZE, pageHref } from "@/lib/pagination";
 
 const decimal = (value: number) => ({ toString: () => String(value) }) as Prisma.Decimal;
 
+/** Serve `rows` the way the database does: the total, and one LIMIT/OFFSET page of them. */
+function serve(rows: PublishedCardRow[]) {
+  vi.mocked(countCatalogueCards).mockResolvedValue(rows.length);
+  vi.mocked(findCatalogueCards).mockImplementation(async (_locale, _filters, _sort, window) =>
+    rows.slice(window.offset, window.offset + window.limit),
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(countPublishedCards).mockResolvedValue(0);
+  vi.mocked(countUnknownValueCards).mockResolvedValue(0);
 });
 
 vi.mock("@/lib/selection-state", () => ({
@@ -22,13 +31,17 @@ vi.mock("@/lib/selection-state", () => ({
 }));
 vi.mock("@/app/[locale]/compare/actions", () => ({ updateComparison: async () => {} }));
 vi.mock("@/app/[locale]/shortlist/actions", () => ({ updateShortlist: async () => {} }));
-vi.mock("@sift/db", () => ({ findPublishedCardsForList: vi.fn(), countPublishedCards: vi.fn() }));
+vi.mock("@sift/db", () => ({
+  countCatalogueCards: vi.fn(),
+  countUnknownValueCards: vi.fn(),
+  findCatalogueCards: vi.fn(),
+}));
 vi.mock("@/components/LocaleSwitch", () => ({ LocaleSwitch: () => null }));
 
 describe("catalogue to detail navigation", () => {
   for (const locale of ["ar", "en"] as const) {
     it(`links each card name to its stable detail URL in ${locale}`, async () => {
-      vi.mocked(findPublishedCardsForList).mockResolvedValue([
+      serve([
         {
           id: "card_test",
           rewardType: "cashback",
@@ -78,8 +91,8 @@ describe("catalogue to detail navigation", () => {
             },
           ],
         }));
-        vi.mocked(findPublishedCardsForList).mockResolvedValue(rows);
-        vi.mocked(countPublishedCards).mockResolvedValue(1);
+        serve(rows);
+        vi.mocked(countUnknownValueCards).mockResolvedValue(1);
         const query = {
           page: String(page),
           sort: "fee",
@@ -94,19 +107,27 @@ describe("catalogue to detail navigation", () => {
             searchParams: Promise.resolve(query),
           }),
         );
-        expect(findPublishedCardsForList).toHaveBeenCalledWith(locale, {
-          AND: [
-            {
-              OR: [
-                { rewardType: { in: ["cashback"] } },
-                { rewardTiers: { some: { rewardType: { in: ["cashback"] } } } },
-              ],
-            },
-            { fee: { is: { annualFee: { lte: 1000 } } } },
-            { minMonthlyIncome: { lte: 5000 } },
-            { shariaCompliant: true },
-          ],
-        });
+        const filters = {
+          search: "",
+          rewardTypes: ["cashback"],
+          feeMin: null,
+          feeMax: 1000,
+          income: 5000,
+          sharia: true,
+        };
+        // The database gets the filters, the sort and one page's LIMIT/OFFSET; no slicing here.
+        expect(findCatalogueCards).toHaveBeenCalledTimes(1);
+        expect(findCatalogueCards).toHaveBeenCalledWith(
+          locale,
+          filters,
+          "fee",
+          { offset: (page - 1) * CATALOGUE_PAGE_SIZE, limit: CATALOGUE_PAGE_SIZE },
+          undefined,
+        );
+        expect(countCatalogueCards).toHaveBeenCalledWith(locale, filters, undefined);
+        for (const filter of ["fee", "income", "sharia"]) {
+          expect(countUnknownValueCards).toHaveBeenCalledWith(filters, filter, undefined);
+        }
         for (let index = 0; index < rows.length; index++) {
           const expected = page === 1 ? index < CATALOGUE_PAGE_SIZE : index >= CATALOGUE_PAGE_SIZE;
           expect(html.includes(`href="/${locale}/cards/${rows[index]?.id}"`)).toBe(expected);

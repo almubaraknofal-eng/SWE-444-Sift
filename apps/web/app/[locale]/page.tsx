@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { countPublishedCards, findPublishedCardNames, findPublishedCardsForList } from "@sift/db";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { CatalogueFiltersForm } from "@/components/CatalogueFilters";
 import { CataloguePagination } from "@/components/CataloguePagination";
@@ -10,38 +9,31 @@ import { CardProvenance } from "@/components/CardProvenance";
 import { CardActions } from "@/components/CardActions";
 import { CompareTray } from "@/components/CompareTray";
 import { Riyal } from "@/components/Riyal";
-import { cardHref, toCardList } from "@/lib/catalogue";
-import {
-  buildCardWhere,
-  buildUnknownFeeWhere,
-  buildUnknownIncomeWhere,
-  buildUnknownShariaWhere,
-  hasActiveFilters,
-  parseFilters,
-  type SearchParams,
-} from "@/lib/filters";
+import { cardHref } from "@/lib/catalogue";
+import { loadCataloguePage } from "@/lib/catalogue-page";
+import { hasActiveFilters, parseFilters, type SearchParams } from "@/lib/filters";
 import { getTranslator, isLocale } from "@/lib/i18n";
-import { paginate, parsePage } from "@/lib/pagination";
+import { parsePage } from "@/lib/pagination";
 import { clearFiltersHref, parseSort } from "@/lib/sort";
-import { buildSearchWhere, normalizeSearch } from "@/lib/search";
 import { currentPath } from "@/lib/compare";
 import { loadSelectionState } from "@/lib/selection-state";
 
 // Read the published cards from the database on every request, so a change an administrator
-// publishes shows up without a rebuild (and builds never need a database).
+// publishes or archives shows up at once (the admin actions do not revalidate a cache), and
+// builds never need a database. Every request is a few indexed queries for one page (SFT-47).
 export const dynamic = "force-dynamic";
 
 /**
  * Home page: the public card catalogue (SFT-18). Anyone can browse it; nothing here asks the
  * visitor to sign in. Only published cards are read (the query forces `status = published`), then
- * narrowed by the filters in the query string (SFT-28 reward type, SFT-29 annual fee, SFT-30
- * minimum income, SFT-31 Sharia-compliant), ordered by the visitor's sort (SFT-33) and cut into
- * pages (`?page=`, lib/pagination.ts). Each card shows its name, bank, headline reward type,
+ * narrowed by the search and filters in the query string (SFT-28 reward type, SFT-29 annual fee,
+ * SFT-30 minimum income, SFT-31 Sharia-compliant), ordered by the visitor's sort (SFT-33) and cut
+ * into pages (`?page=`, lib/pagination.ts). Each card shows its name, bank, headline reward type,
  * annual fee and reward rate.
  *
- * Pagination happens after sorting because the rate sort groups cards by unit in code
- * (lib/sort.ts), which SQL cannot do cheaply; only one page of cards is sent to the browser.
- * The filter form has no `page` field, so applying a filter or a sort always starts at page 1.
+ * All of that happens in the database (lib/catalogue-page.ts, SFT-47): only the requested page of
+ * cards is read, however many cards the catalogue holds. The filter form has no `page` field, so
+ * applying a filter or a sort always starts at page 1.
  *
  * Each card can be added to the comparison (SFT-35); the tray
  * above the list shows the current comparison selection.
@@ -61,25 +53,12 @@ export default async function HomePage({
   const sort = parseSort(query);
   const requestedPage = parsePage(query);
   const filtered = hasActiveFilters(filters);
-  // Resolve both languages before filtering, sorting and pagination. Keep this same condition
-  // in the unknown-value counts so those notes describe only cards matching the search.
-  const searchWhere = buildSearchWhere(
-    normalizeSearch(filters.search) ? await findPublishedCardNames() : [],
-    filters.search,
-  );
-  const unknownFeeWhere = buildUnknownFeeWhere(filters, searchWhere);
-  const unknownIncomeWhere = buildUnknownIncomeWhere(filters, searchWhere);
-  const unknownShariaWhere = buildUnknownShariaWhere(filters, searchWhere);
-  const [rows, unknownFeeCount, unknownIncomeCount, unknownShariaCount, selection] =
+  const [{ catalogue, unknownFeeCount, unknownIncomeCount, unknownShariaCount }, selection] =
     await Promise.all([
-      findPublishedCardsForList(locale, buildCardWhere(filters, searchWhere)),
-      unknownFeeWhere ? countPublishedCards(unknownFeeWhere) : 0,
-      unknownIncomeWhere ? countPublishedCards(unknownIncomeWhere) : 0,
-      unknownShariaWhere ? countPublishedCards(unknownShariaWhere) : 0,
+      loadCataloguePage(locale, filters, sort, requestedPage),
       loadSelectionState(locale),
     ]);
   const returnTo = currentPath(`/${locale}`, query);
-  const catalogue = paginate(toCardList(rows, locale, sort), requestedPage);
   const cards = catalogue.items;
 
   return (
