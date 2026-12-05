@@ -81,6 +81,18 @@ const html = await page.content(); // still works
 
 **Packaging.** SFT-53 installs Playwright properly in `apps/ingest`. When that lands, move this demo next to it (for example to `apps/ingest/scripts/`) and import from `playwright` rather than `@playwright/test`. Until then, the demo deliberately adds nothing to `apps/ingest`'s dependencies.
 
+## How SFT-51 implements it
+
+`apps/ingest/src/render.ts`, used by `crawlBank` when a `renderer` is passed (the worker passes one once crawling is wired in, SFT-48).
+
+- **Static first.** `needsRendering(html)` decides from the static HTML alone. A page with no `<script>` never goes to the browser. A page with scripts is rendered only if it looks like a shell: an empty app mount (`#root`, `#app`, `#__next`, `<app-root>`), a loading or "enable JavaScript" placeholder (English or Arabic, including `<noscript>`), or fewer than 400 characters of visible text.
+- **Settle, with a ceiling.** The renderer waits for `domcontentloaded`, then for network idle. Default ceiling 30 s per page. On a timeout it serialises whatever the DOM holds and returns `settled: false`; the crawler records a `render_timeout` event and keeps that HTML (`page.rendered.settled === false`).
+- **One gate for every browser request.** The crawler gives the renderer a gate. Each request the browser makes (the page, its scripts, its XHR/fetch calls) must stay on the approved HTTPS host and be allowed by robots.txt, and it waits for the host's 2 s turn in the shared `HostPacer`. Everything else is aborted and counted in the `rendered` event. Images, media, fonts and stylesheets are never requested.
+- **Failure keeps the static page.** A crashed render records an `error` event and the static HTML stays. A page that navigates off the host is not used.
+- **One browser per crawl**, launched lazily on the first shell page, a fresh context (no cookies, service workers blocked) per page, closed in `finally`.
+
+Tests: `apps/ingest/src/render.test.ts`. The last two tests drive real Chromium against the synthetic fixtures on `127.0.0.1`. They skip themselves where Chromium is not installed (the plain CI runner); the worker image has it.
+
 ## References
 
 - [Playwright `Page` API](https://playwright.dev/docs/api/class-page) (`goto`, `waitForLoadState`, `content`, `setDefaultTimeout`)
